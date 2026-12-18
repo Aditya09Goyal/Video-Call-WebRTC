@@ -11,12 +11,16 @@ import MicNoneTwoToneIcon from '@mui/icons-material/MicNoneTwoTone';
 import ScreenShare from '@mui/icons-material/ScreenShareTwoTone';
 import ScreenShareOff from '@mui/icons-material/StopScreenShareTwoTone';
 import ChatIcon from '@mui/icons-material/Chat';
-import PersonIcon from '@mui/icons-material/Person';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import NetworkCheckIcon from '@mui/icons-material/NetworkCheck';
 import '../App.css';
+import { Mic, MicOff, Video, VideoOff } from "lucide-react";
+import SiteHeader from "../components/SiteHeader";
+import ui from "../styles/ui.module.css";
+import lobbyStyles from "../styles/lobby.module.css";
+import { initialsOf } from "../utils/initials";
 
 import { server } from "../environment";
 import { clearToken, getToken, readTokenPayload } from "../utils/auth";
@@ -173,12 +177,12 @@ export default function VideoMeetComponent() {
         }
         cameraTrackRef.current = stream.getVideoTracks()[0] || null;
         micTrackRef.current = stream.getAudioTracks()[0] || null;
+        setVideo(Boolean(cameraTrackRef.current));
+        setAudio(Boolean(micTrackRef.current));
         showLocalPreview();
         // the user clicked "Connect" before the browser's permission popup was answered:
         // switch the running call over to the real camera + mic now
         if (sendStreamRef.current) {
-            setVideo(Boolean(cameraTrackRef.current));
-            setAudio(Boolean(micTrackRef.current));
             applyVideoTrack();
             applyAudioTrack();
         }
@@ -507,7 +511,7 @@ export default function VideoMeetComponent() {
         setJoinError("");
         setaskForUsername(false);
         setVideo(Boolean(cameraTrackRef.current));
-        setAudio(Boolean(micTrackRef.current));
+        setAudio(Boolean(micTrackRef.current?.enabled)); // a mic muted in the lobby stays muted
         sendStreamRef.current = new MediaStream();
         await loadIceServers(); // TURN credentials come from OUR backend now, never from the code
         connectToSocketServer();
@@ -591,121 +595,129 @@ export default function VideoMeetComponent() {
     return (
         <div>
             {askForUsername === true ?
-                <div className="lobbyPageContainer">
-                    <div className="lobbyCard">
-                        <div className="lobbyHeader">
-                            <div className="lobbyIconCircle">
-                                <PersonIcon sx={{ fontSize: '2.2rem', color: '#FF9839' }} />
-                            </div>
-                            <h2 className="lobbyTitle">Join Meeting</h2>
-                            <p className="lobbySubtext">Enter your display name to continue</p>
-                        </div>
+                <div className={lobbyStyles.page}>
+                    <SiteHeader>
+                        <button type="button" className={ui.link} onClick={handleEndCall}>Cancel</button>
+                    </SiteHeader>
 
-                        <div className="lobbyForm">
-                            <TextField
-                                id="lobby-username"
-                                placeholder="Your display name"
-                                value={username}
-                                onChange={e => setUsername(e.target.value)}
-                                variant="outlined"
-                                fullWidth
-                                sx={{
-                                    '& .MuiOutlinedInput-root': {
-                                        backgroundColor: 'rgba(255,255,255,0.05)',
-                                        borderRadius: '14px',
-                                        color: '#fff',
-                                        fontSize: '1rem',
-                                        '& fieldset': {
-                                            borderColor: 'rgba(255,255,255,0.12)',
-                                            transition: 'border-color 0.3s ease',
-                                        },
-                                        '&:hover fieldset': {
-                                            borderColor: 'rgba(255,152,57,0.4)',
-                                        },
-                                        '&.Mui-focused fieldset': {
-                                            borderColor: '#FF9839',
-                                            boxShadow: '0 0 0 3px rgba(255,152,57,0.1)',
-                                        },
-                                    },
-                                    '& .MuiInputBase-input': {
-                                        padding: '14px 18px',
-                                        '&::placeholder': {
-                                            color: 'rgba(255,255,255,0.35)',
-                                            opacity: 1,
-                                        },
-                                    },
-                                }}
-                            />
-                            <Button
-                                variant="contained"
-                                onClick={connect}
-                                fullWidth
-                                sx={{
-                                    background: 'linear-gradient(135deg, #FF9839 0%, #ff5e62 100%)',
-                                    color: '#fff',
-                                    fontWeight: 600,
-                                    fontSize: '1.05rem',
-                                    padding: '14px',
-                                    borderRadius: '14px',
-                                    textTransform: 'none',
-                                    boxShadow: '0 8px 25px rgba(255,152,57,0.3)',
-                                    transition: 'all 0.3s ease',
-                                    '&:hover': {
-                                        background: 'linear-gradient(135deg, #e68933 0%, #e65050 100%)',
-                                        transform: 'translateY(-2px)',
-                                        boxShadow: '0 12px 35px rgba(255,152,57,0.4)',
-                                    },
-                                }}
-                            >
-                                Connect
-                            </Button>
-                        </div>
-
-                        <div className="lobbyVideoPreview">
-                            <video ref={localVideoRef} autoPlay muted></video>
-                        </div>
-                    </div>
-                </div> :
-                joinState !== "joined" ?
-                <div className="lobbyPageContainer">
-                    <div className="lobbyCard">
-                        <div className="lobbyHeader">
-                            <div className="lobbyIconCircle">
-                                <PersonIcon sx={{ fontSize: '2.2rem', color: '#FF9839' }} />
+                    <main className={lobbyStyles.main}>
+                        <div className={lobbyStyles.previewCol}>
+                            <div className={lobbyStyles.preview}>
+                                <video
+                                    ref={localVideoRef}
+                                    className={video ? lobbyStyles.video : `${lobbyStyles.video} ${lobbyStyles.hidden}`}
+                                    autoPlay
+                                    muted
+                                    playsInline
+                                ></video>
+                                {!video ?
+                                    <div className={lobbyStyles.cameraOff}>
+                                        <span className={lobbyStyles.bigInitials} aria-hidden="true">{initialsOf(username) || "You"}</span>
+                                        <span>Your camera is off</span>
+                                    </div> : null}
+                                <span className={lobbyStyles.tag}>Preview — only you can see this</span>
+                                <div className={lobbyStyles.previewControls}>
+                                    <button
+                                        type="button"
+                                        className={audio ? lobbyStyles.roundBtn : `${lobbyStyles.roundBtn} ${lobbyStyles.off}`}
+                                        aria-label="Mute microphone"
+                                        aria-pressed={!audio}
+                                        onClick={handlleAudio}
+                                    >
+                                        {audio
+                                            ? <Mic size={22} strokeWidth={1.8} aria-hidden="true" />
+                                            : <MicOff size={22} strokeWidth={1.8} aria-hidden="true" />}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className={video ? lobbyStyles.roundBtn : `${lobbyStyles.roundBtn} ${lobbyStyles.off}`}
+                                        aria-label="Turn off camera"
+                                        aria-pressed={!video}
+                                        onClick={handleVideo}
+                                    >
+                                        {video
+                                            ? <Video size={22} strokeWidth={1.8} aria-hidden="true" />
+                                            : <VideoOff size={22} strokeWidth={1.8} aria-hidden="true" />}
+                                    </button>
+                                </div>
                             </div>
-                            <h2 className="lobbyTitle">
-                                {joinState === "denied" ? "You can't join this meeting"
-                                    : joinState === "waiting" ? "Asking to join…" : "Connecting…"}
-                            </h2>
-                            <p className="lobbySubtext">
-                                {joinState === "denied" ? joinError
-                                    : joinState === "waiting" ? "You'll join as soon as the host lets you in."
-                                    : "Getting the meeting ready…"}
+                            <p className={lobbyStyles.deviceStatus} role="status">
+                                Microphone: {audio ? "on" : "off"} · Camera: {video ? "on" : "off"}
                             </p>
                         </div>
 
+                        <form
+                            className={lobbyStyles.joinCol}
+                            onSubmit={(e) => { e.preventDefault(); connect(); }}
+                        >
+                            <p className={lobbyStyles.joining}>You&apos;re joining</p>
+                            <h1 className={lobbyStyles.code}>{meetingCode}</h1>
+                            <div className={lobbyStyles.field}>
+                                <label className={ui.label} htmlFor="lobby-username">Your name</label>
+                                <input
+                                    id="lobby-username"
+                                    className={ui.input}
+                                    autoComplete="name"
+                                    aria-describedby="lobby-name-hint"
+                                    value={username}
+                                    onChange={e => setUsername(e.target.value)}
+                                />
+                                <p id="lobby-name-hint" className={`${ui.hint} ${lobbyStyles.hint}`}>
+                                    Everyone in the call will see this name.
+                                </p>
+                            </div>
+                            <button type="submit" className={`${ui.btn} ${ui.green} ${ui.full}`}>Join meeting</button>
+                            <p className={`${ui.hint} ${lobbyStyles.help}`}>
+                                Can&apos;t see yourself? Check that your browser is allowed to use the camera, then reload.
+                            </p>
+                        </form>
+                    </main>
+                </div> :
+                joinState !== "joined" ?
+                <div className={lobbyStyles.page}>
+                    <SiteHeader>
+                        <button type="button" className={ui.link} onClick={handleEndCall}>
+                            {joinState === "denied" ? "Back to home" : "Cancel"}
+                        </button>
+                    </SiteHeader>
+
+                    <main className={lobbyStyles.statusMain}>
+                        <p className={lobbyStyles.joining}>{meetingCode}</p>
+                        <h1 className={lobbyStyles.statusTitle}>
+                            {joinState === "denied" ? "You can't join this meeting"
+                                : joinState === "waiting" ? "Asking to join…" : "Connecting…"}
+                        </h1>
+                        {joinState === "denied" ?
+                            <p className={ui.error} role="alert">{joinError}</p> :
+                            <p className={lobbyStyles.statusText} role="status">
+                                {joinState === "waiting" ? "You'll join as soon as the host lets you in."
+                                    : "Getting the meeting ready…"}
+                            </p>}
+
                         {joinState !== "denied" ?
-                            <div className="lobbyVideoPreview">
-                                <video ref={localVideoRef} autoPlay muted></video>
+                            <div className={`${lobbyStyles.preview} ${lobbyStyles.smallPreview}`}>
+                                <video
+                                    ref={localVideoRef}
+                                    className={video ? lobbyStyles.video : `${lobbyStyles.video} ${lobbyStyles.hidden}`}
+                                    autoPlay
+                                    muted
+                                    playsInline
+                                ></video>
+                                {!video ?
+                                    <div className={lobbyStyles.cameraOff}>
+                                        <span className={lobbyStyles.bigInitials} aria-hidden="true">{initialsOf(username) || "You"}</span>
+                                        <span>Your camera is off</span>
+                                    </div> : null}
                             </div> : null}
 
-                        <Button
-                            variant="outlined"
+                        <button
+                            type="button"
+                            className={`${ui.btn} ${ui.outline} ${ui.full}`}
                             onClick={handleEndCall}
-                            fullWidth
-                            sx={{
-                                color: '#fff',
-                                borderColor: 'rgba(255,255,255,0.2)',
-                                borderRadius: '14px',
-                                padding: '12px',
-                                textTransform: 'none',
-                                fontWeight: 600,
-                                '&:hover': { borderColor: '#ff5e62', background: 'rgba(255,94,98,0.1)' },
-                            }}
                         >
                             {joinState === "denied" ? "Back to home" : "Cancel"}
-                        </Button>
-                    </div>
+                        </button>
+                    </main>
                 </div> :
                 <div className={styles.meetVideoContainer}>
 

@@ -1,0 +1,208 @@
+/* Lobby (camera check before joining) + the connecting / waiting / denied screens */
+
+.page {
+    min-height: 100vh;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+}
+
+.page :where(h1, p) {
+    margin: 0;
+}
+
+.main {
+    box-sizing: border-box; /* 1120 including the side padding, like the header */
+    max-width: var(--content-max);
+    margin: 0 auto;
+    padding: 48px var(--side-pad) 64px;
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 48px;
+    align-items: center;
+}
+
+/* ---------- camera preview (room colours) ---------- */
+
+.preview {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 16 / 10;
+    border-radius: var(--radius-preview);
+    background: var(--room-bg);
+    color: var(--room-text);
+}
+
+.video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.hidden {
+    visibility: hidden;
+}
+
+.cameraOff {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 40px 0 68px; /* stay clear of the tag (top) and the round buttons (bottom) */
+    color: var(--room-muted);
+    font: 400 15px/1.3 var(--font-sans);
+}
+
+.bigInitials {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    background: var(--tile);
+    border: 1px solid var(--btn-border);
+    color: var(--room-text);
+    font: 600 32px/1 var(--font-sans);
+}
+
+.tag {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    padding: 4px 8px;
+    border-radius: var(--radius-control);
+    background: var(--tag-bg);
+    color: var(--tag-text);
+    font: 500 13px/1.3 var(--font-sans);
+}
+
+.previewControls {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 16px;
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+}
+
+.roundBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    border: 1px solid var(--btn-border);
+    border-radius: 50%;
+    background: var(--btn);
+    color: var(--room-text);
+    cursor: pointer;
+}
+
+.roundBtn:focus-visible {
+    outline-color: var(--room-focus);
+}
+
+.off {
+    background: var(--danger);
+    color: var(--on-danger);
+}
+
+.deviceStatus {
+    margin-top: 12px;
+    color: var(--muted);
+    font: 400 14px/1.4 var(--font-sans);
+}
+
+/* ---------- right column: name + join ---------- */
+
+.joinCol {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.joining {
+    margin-bottom: -12px;
+    color: var(--muted);
+    font: 400 16px/1.4 var(--font-sans);
+}
+
+.code {
+    overflow-wrap: anywhere;
+    font: 500 30px/1.25 var(--font-mono);
+}
+
+.field .hint {
+    margin-top: 6px;
+}
+
+.help {
+    margin: 0;
+}
+
+/* ---------- connecting / waiting / denied ---------- */
+
+.statusMain {
+    box-sizing: content-box;
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 56px var(--side-pad) 64px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.statusMain .joining {
+    margin-bottom: -8px;
+    font-family: var(--font-mono);
+}
+
+.statusTitle {
+    font: 600 32px/1.2 var(--font-sans);
+}
+
+.statusText {
+    color: var(--muted);
+    font: 400 16px/1.5 var(--font-sans);
+}
+
+.smallPreview {
+    margin: 8px 0;
+}
+
+@media (max-width: 900px) {
+    .main {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 32px;
+        padding-top: 32px;
+        align-items: start;
+    }
+}
+
+@media (max-width: 560px) {
+    .code {
+        font-size: 26px;
+    }
+
+    .statusTitle {
+        font-size: 28px;
+    }
+
+    /* a phone-sized preview is only ~210px tall */
+    .bigInitials {
+        width: 64px;
+        height: 64px;
+        font-size: 22px;
+    }
+
+    .cameraOff {
+        gap: 8px;
+    }
+}
