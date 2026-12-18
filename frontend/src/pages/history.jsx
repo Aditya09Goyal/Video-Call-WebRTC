@@ -15,6 +15,7 @@ export default function History() {
     const { getHistoryOfuser } = useContext(AuthContext);
 
     const [meetings, setMettings] = useState([]);
+    const [loadError, setLoadError] = useState(false);
 
     const routeTo = useNavigate();
 
@@ -22,13 +23,16 @@ export default function History() {
         const fetchHistory = async () => {
             try {
                 const history = await getHistoryOfuser();
-                setMettings(history);
-                console.log(history);
-            } catch {
-                // IMPLEMENT SNACK BAR
+                setMettings(Array.isArray(history) ? history : []);
+                setLoadError(false);
+            } catch (err) {
+                // a 401 already sent the user to the login page (AuthContext)
+                if (err.response?.status !== 401) setLoadError(true);
             }
         }
         fetchHistory();
+        // load once when the page opens
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     let formatDate = (dateString) => {
@@ -115,14 +119,14 @@ export default function History() {
                             fontWeight: 500,
                             mt: 2,
                         }}>
-                            No meeting history yet
+                            {loadError ? "Couldn't load your meeting history" : "No meeting history yet"}
                         </Typography>
                         <Typography sx={{
                             color: 'rgba(255,255,255,0.25)',
                             fontSize: '0.9rem',
                             mt: 0.5,
                         }}>
-                            Your past meetings will appear here
+                            {loadError ? "Please refresh the page to try again" : "Your past meetings will appear here"}
                         </Typography>
                     </div>
                 )}
