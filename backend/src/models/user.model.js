@@ -13,10 +13,8 @@ const userSchema = new Schema({
   password: {
     type: String,
     required: true
-  },
-  token: {
-    type: String
   }
+  // no "token" field: login tokens are signed JWTs and are never stored in the database
 });
 
 const User = mongoose.model("User", userSchema);
