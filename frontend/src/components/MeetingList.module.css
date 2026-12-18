@@ -1,0 +1,74 @@
+.list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--line);
+}
+
+.row {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 72px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.code {
+    overflow-wrap: anywhere;
+    color: var(--ink);
+    font: 500 16px/1.3 var(--font-mono);
+}
+
+.date {
+    color: var(--muted);
+    font: 400 14px/1.3 var(--font-sans);
+}
+
+.empty {
+    margin: 0;
+    padding: 20px 0;
+    border-top: 1px solid var(--line);
+}
+
+.message {
+    margin: 0;
+}
+
+/* grey placeholder rows while loading */
+.skeletonText {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.skeleton {
+    display: block;
+    border-radius: 4px;
+    background: var(--line);
+}
+
+.skeletonCode {
+    width: 140px;
+    height: 16px;
+}
+
+.skeletonDate {
+    width: 100px;
+    height: 12px;
+}
+
+.skeletonButton {
+    width: 84px;
+    height: var(--h-secondary);
+    border-radius: var(--radius-control);
+}
