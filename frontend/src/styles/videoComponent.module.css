@@ -198,3 +198,96 @@
         min-width: unset;
     }
 }
+
+/* --- Waiting room: host's "wants to join" banner --- */
+.lobbyBanner {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    max-width: calc(100vw - 32px);
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: rgba(20, 20, 28, 0.95);
+    border: 1px solid rgba(255, 152, 57, 0.35);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+    color: #fff;
+    font-size: 0.9rem;
+}
+
+.lobbyBannerText {
+    margin-right: 4px;
+    overflow-wrap: anywhere;
+}
+
+/* --- "Reconnecting…" banner (network switch) --- */
+.reconnectBanner {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 41;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: rgba(255, 152, 57, 0.92);
+    color: #14141c;
+    font-weight: 600;
+    font-size: 0.85rem;
+}
+
+/* --- Participants panel: waiting list --- */
+.panelSectionTitle {
+    margin: 4px 0 0;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.45);
+}
+
+.waitingRow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: rgba(255, 152, 57, 0.06);
+    border-radius: 12px;
+    border: 1px solid rgba(255, 152, 57, 0.2);
+}
+
+.waitingName {
+    flex: 1;
+    margin: 0;
+    min-width: 0;
+    font-size: 0.95rem;
+    color: rgba(255, 255, 255, 0.85);
+    overflow-wrap: anywhere;
+}
+
+.waitingUsername {
+    color: rgba(255, 255, 255, 0.4);
+    font-size: 0.8rem;
+}
+
+/* --- Call quality overlay on each remote video --- */
+.statsOverlay {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.72rem;
+    line-height: 1.4;
+    pointer-events: none;
+}

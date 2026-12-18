@@ -15,9 +15,27 @@ import PersonIcon from '@mui/icons-material/Person';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import NetworkCheckIcon from '@mui/icons-material/NetworkCheck';
 import '../App.css';
 
 import { server } from "../environment";
+import { clearToken, getToken, readTokenPayload } from "../utils/auth";
+import { applyQuality, nextQuality, QUALITY_LEVELS, readPeerStats } from "../utils/callStats";
+
+const STATS_INTERVAL_MS = 2000;
+const ICE_RESTART_DELAY_MS = 4000; // a "disconnected" connection often recovers by itself — wait this long first
+
+const formatStat = (value, unit, digits = 0) =>
+    typeof value === "number" && Number.isFinite(value) ? `${value.toFixed(digits)}${unit}` : "–";
+
+// the name typed on the landing page, else the account's name
+const initialDisplayName = () => {
+    try {
+        const saved = sessionStorage.getItem("vc-name");
+        if (saved) return saved;
+    } catch { /* storage blocked */ }
+    return readTokenPayload(getToken() || "")?.name || "";
+};
 
 // Used only if the backend can't give us TURN credentials: STUN works on most home networks.
 const FALLBACK_ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
@@ -66,6 +84,7 @@ export default function VideoMeetComponent() {
     const blackTrackRef = useRef(null);
     const silentTrackRef = useRef(null);
     const sendStreamRef = useRef(null); // stable stream id that groups our 2 tracks for the other side
+    const leftRef = useRef(false); // true once the call was left (ended, declined, logged out)
 
     const videoRef = useRef([]);
 
@@ -78,10 +97,24 @@ export default function VideoMeetComponent() {
     let [message, setMessage] = useState(""); // current chat message
     let [newMessages, setNewMessages] = useState(0); // unread messages
     let [askForUsername, setaskForUsername] = useState(true); // lobby screen
-    let [username, setUsername] = useState("");
+    let [username, setUsername] = useState(initialDisplayName);
     let [videos, setVideos] = useState([]);
     let [participants, setParticipants] = useState([]);
     let [showPeople, setShowPeople] = useState(false);
+
+    // waiting room: "connecting" → ("waiting" →) "joined", or "denied"
+    const [joinState, setJoinState] = useState("connecting");
+    const [joinError, setJoinError] = useState("");
+    const [myId, setMyId] = useState(null);
+    const [lobby, setLobby] = useState([]); // people waiting to be let in (only the host gets this list)
+    const [reconnecting, setReconnecting] = useState(false);
+
+    // call quality overlay (#9) + adaptive quality (#10)
+    const [showStats, setShowStats] = useState(false);
+    const [peerStats, setPeerStats] = useState({}); // peerId -> numbers shown on that person's tile
+    const statsPrevRef = useRef({}); // peerId -> previous getStats snapshot
+
+    const amHost = participants.some((p) => p.id === myId && p.isHost);
 
     // ---------- tracks ----------
 
@@ -133,7 +166,7 @@ export default function VideoMeetComponent() {
             const onlyAudio = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null);
             stream = new MediaStream([...(onlyVideo?.getTracks() ?? []), ...(onlyAudio?.getTracks() ?? [])]);
         }
-        if (isCancelled()) {
+        if (isCancelled() || leftRef.current) {
             // the page was already left (or React re-ran the effect) — release the devices
             stream.getTracks().forEach((t) => t.stop());
             return;
@@ -153,11 +186,20 @@ export default function VideoMeetComponent() {
 
     // ---------- 2) leave properly (End call button AND leaving the page) ----------
 
-    const leaveCall = () => {
-        Object.values(peersRef.current).forEach((peer) => {
-            try { peer.pc.close(); } catch (e) { console.log(e); }
-        });
+    const closePeer = (peer) => {
+        clearTimeout(peer.iceRestartTimer);
+        try { peer.pc.close(); } catch (e) { console.log(e); }
+    };
+
+    const closeAllPeers = () => {
+        Object.values(peersRef.current).forEach(closePeer);
         peersRef.current = {};
+        statsPrevRef.current = {};
+    };
+
+    const leaveCall = () => {
+        leftRef.current = true; // a camera/mic that is granted later is released right away
+        closeAllPeers();
         if (socketRef.current) {
             socketRef.current.disconnect(); // the server tells everyone "user-left"
             socketRef.current = null;
@@ -170,6 +212,7 @@ export default function VideoMeetComponent() {
 
     useEffect(() => {
         let cancelled = false;
+        leftRef.current = false;
         getPermissions(() => cancelled);
         return () => {
             cancelled = true;
@@ -178,15 +221,19 @@ export default function VideoMeetComponent() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // the meeting view has its own <video> element — attach our preview to it after switching
+    // each screen (name form / waiting room / meeting) has its own <video> element — attach our preview after switching
     useEffect(() => {
         showLocalPreview();
-    }, [askForUsername]);
+    }, [askForUsername, joinState]);
 
     // ---------- 3) one RTCPeerConnection per other participant ("perfect negotiation") ----------
 
     const sendSignal = (toId, payload) => {
-        socketRef.current?.emit("signal", toId, JSON.stringify(payload));
+        const socket = socketRef.current;
+        // while the socket is reconnecting, don't queue signals: they would go out under the NEW socket id
+        // for connections that are rebuilt from scratch after the reconnect anyway
+        if (!socket?.connected) return;
+        socket.emit("signal", toId, JSON.stringify(payload));
     };
 
     const upsertRemoteVideo = (peerId, stream) => {
@@ -238,6 +285,23 @@ export default function VideoMeetComponent() {
 
         pc.ontrack = ({ streams }) => {
             if (streams[0]) upsertRemoteVideo(peerId, streams[0]);
+        };
+
+        // network changed (Wi-Fi → mobile data): find a new network path without ending the call.
+        // restartIce() fires onnegotiationneeded, so the new offer goes through perfect negotiation above.
+        const restartIce = () => {
+            if (pc.signalingState === "closed") return;
+            if (typeof pc.restartIce === "function") pc.restartIce();
+        };
+        pc.onconnectionstatechange = () => {
+            clearTimeout(peer.iceRestartTimer);
+            if (pc.connectionState === "failed") {
+                restartIce();
+            } else if (pc.connectionState === "disconnected") {
+                peer.iceRestartTimer = setTimeout(() => {
+                    if (pc.connectionState === "disconnected") restartIce();
+                }, ICE_RESTART_DELAY_MS);
+            }
         };
 
         return peer;
@@ -301,11 +365,23 @@ export default function VideoMeetComponent() {
         }
     };
 
+    // earlier messages, sent once when we enter the meeting (replaces the list, so a rejoin doesn't duplicate them)
+    const setChatHistory = (list) => {
+        setMessages(Array.isArray(list) ? list.map((m) => ({ sender: m.sender, data: m.data })) : []);
+    };
+
+    // ---------- waiting room (host side) ----------
+
+    const admitUser = (id) => socketRef.current?.emit("admit", id);
+    const denyUser = (id) => socketRef.current?.emit("deny", id);
+
     // ---------- 4) connect to the signaling server ----------
 
     const loadIceServers = async () => {
         try {
-            const res = await fetch(`${server}/api/v1/ice-servers`);
+            const res = await fetch(`${server}/api/v1/ice-servers`, {
+                headers: { Authorization: `Bearer ${getToken()}` },
+            });
             const list = res.ok ? await res.json() : null;
             if (Array.isArray(list) && list.length) iceServersRef.current = list;
         } catch (e) {
@@ -313,30 +389,46 @@ export default function VideoMeetComponent() {
         }
     };
 
+    const removeRemoteVideo = (id) => {
+        setVideos((list) => {
+            const updated = list.filter((v) => v.socketId !== id);
+            videoRef.current = updated;
+            return updated;
+        });
+    };
+
     const connectToSocketServer = () => {
-        const socket = io(server);
+        // the token is read on every (re)connect, and the server rejects the connection without a valid one
+        const socket = io(server, { auth: (cb) => cb({ token: getToken() }) });
         socketRef.current = socket;
 
         socket.on("signal", gotMessageFromServer);
         socket.on("participants", (list) => setParticipants(list));
         socket.on("chat-message", addMessage);
+        socket.on("chat-history", setChatHistory);
+        socket.on("lobby", (list) => setLobby(Array.isArray(list) ? list : []));
+        socket.on("waiting-for-host", () => setJoinState("waiting"));
+
+        socket.on("join-denied", (reason) => {
+            setJoinError(String(reason || "The host didn't let you in."));
+            setJoinState("denied");
+            leaveCall(); // release camera + mic and close the socket
+        });
 
         socket.on("user-left", (id) => {
-            setVideos((list) => {
-                const updated = list.filter((v) => v.socketId !== id);
-                videoRef.current = updated;
-                return updated;
-            });
+            removeRemoteVideo(id);
             const peer = peersRef.current[id];
             if (peer) {
-                try { peer.pc.close(); } catch (e) { console.log(e); }
+                closePeer(peer);
                 delete peersRef.current[id];
             }
+            delete statsPrevRef.current[id];
         });
 
         socket.on("user-joined", (id, clients) => {
             if (id === socketIdRef.current) {
                 // I just joined: connect to everyone already in the meeting
+                setJoinState("joined");
                 clients.forEach((otherId) => {
                     if (otherId !== socketIdRef.current && !peersRef.current[otherId]) createPeer(otherId);
                 });
@@ -347,14 +439,72 @@ export default function VideoMeetComponent() {
         });
 
         socket.on("connect", () => {
+            // After a reconnect the server gives us a NEW socket id and the others see us as a new person.
+            // The old connections are dead (and stored under ids that block new ones), so start clean.
+            closeAllPeers();
+            setVideos([]);
+            videoRef.current = [];
+            setParticipants([]);
+            setLobby([]);
+            setReconnecting(false);
+
             socketIdRef.current = socket.id;
+            setMyId(socket.id);
             socket.emit("join-call", meetingCode, username || "Guest");
         });
+
+        socket.on("disconnect", (reason) => {
+            if (reason !== "io client disconnect") setReconnecting(true); // socket.io reconnects by itself
+        });
+
+        socket.on("connect_error", (err) => {
+            if (err.message === "unauthorized") {
+                // token expired or invalid: log in again, then come back to this meeting
+                leaveCall();
+                clearToken();
+                routeTo("/auth", { replace: true, state: { from: `/${meetingCode}` } });
+            }
+        });
     };
+
+    // ---------- 6) call quality: stats overlay (#9) + adaptive video quality (#10) ----------
+
+    useEffect(() => {
+        if (joinState !== "joined") return;
+        let stopped = false;
+
+        const tick = async () => {
+            const shown = {};
+            for (const [peerId, peer] of Object.entries(peersRef.current)) {
+                if (peer.pc.connectionState === "closed") continue;
+                try {
+                    const { stats, snapshot } = await readPeerStats(peer.pc, statsPrevRef.current[peerId]);
+                    statsPrevRef.current[peerId] = snapshot;
+
+                    // too many of our packets lost → send lower bitrate / resolution to this person
+                    peer.quality = nextQuality(peer.quality, stats.sendLoss);
+                    await applyQuality(peer.videoSender, peer.quality.level, Boolean(screenTrackRef.current));
+
+                    shown[peerId] = { ...stats, quality: QUALITY_LEVELS[peer.quality.level].label };
+                } catch (e) {
+                    console.log("stats:", e); // connection closed while reading
+                }
+            }
+            if (!stopped && showStats) setPeerStats(shown);
+        };
+
+        const timer = setInterval(tick, STATS_INTERVAL_MS);
+        return () => {
+            stopped = true;
+            clearInterval(timer);
+        };
+    }, [joinState, showStats]);
 
     let routeTo = useNavigate();
 
     let connect = async () => {
+        setJoinState("connecting");
+        setJoinError("");
         setaskForUsername(false);
         setVideo(Boolean(cameraTrackRef.current));
         setAudio(Boolean(micTrackRef.current));
@@ -516,7 +666,71 @@ export default function VideoMeetComponent() {
                         </div>
                     </div>
                 </div> :
+                joinState !== "joined" ?
+                <div className="lobbyPageContainer">
+                    <div className="lobbyCard">
+                        <div className="lobbyHeader">
+                            <div className="lobbyIconCircle">
+                                <PersonIcon sx={{ fontSize: '2.2rem', color: '#FF9839' }} />
+                            </div>
+                            <h2 className="lobbyTitle">
+                                {joinState === "denied" ? "You can't join this meeting"
+                                    : joinState === "waiting" ? "Asking to join…" : "Connecting…"}
+                            </h2>
+                            <p className="lobbySubtext">
+                                {joinState === "denied" ? joinError
+                                    : joinState === "waiting" ? "You'll join as soon as the host lets you in."
+                                    : "Getting the meeting ready…"}
+                            </p>
+                        </div>
+
+                        {joinState !== "denied" ?
+                            <div className="lobbyVideoPreview">
+                                <video ref={localVideoRef} autoPlay muted></video>
+                            </div> : null}
+
+                        <Button
+                            variant="outlined"
+                            onClick={handleEndCall}
+                            fullWidth
+                            sx={{
+                                color: '#fff',
+                                borderColor: 'rgba(255,255,255,0.2)',
+                                borderRadius: '14px',
+                                padding: '12px',
+                                textTransform: 'none',
+                                fontWeight: 600,
+                                '&:hover': { borderColor: '#ff5e62', background: 'rgba(255,94,98,0.1)' },
+                            }}
+                        >
+                            {joinState === "denied" ? "Back to home" : "Cancel"}
+                        </Button>
+                    </div>
+                </div> :
                 <div className={styles.meetVideoContainer}>
+
+                    {reconnecting ? <div className={styles.reconnectBanner}>Connection lost — reconnecting…</div> : null}
+
+                    {amHost && lobby.length > 0 ?
+                        <div className={styles.lobbyBanner}>
+                            <span className={styles.lobbyBannerText}>
+                                <b>{lobby[0].name}</b> (@{lobby[0].username}) wants to join
+                                {lobby.length > 1 ? ` · +${lobby.length - 1} more` : ""}
+                            </span>
+                            <Button size="small" variant="contained" onClick={() => admitUser(lobby[0].id)}
+                                sx={{ background: '#22c55e', textTransform: 'none', fontWeight: 600, '&:hover': { background: '#16a34a' } }}>
+                                Admit
+                            </Button>
+                            <Button size="small" variant="outlined" onClick={() => denyUser(lobby[0].id)}
+                                sx={{ color: '#ff5e62', borderColor: 'rgba(255,94,98,0.5)', textTransform: 'none', fontWeight: 600 }}>
+                                Deny
+                            </Button>
+                            {lobby.length > 1 ?
+                                <Button size="small" onClick={() => { setShowPeople(true); setModal(false); }}
+                                    sx={{ color: '#FF9839', textTransform: 'none', fontWeight: 600 }}>
+                                    View all
+                                </Button> : null}
+                        </div> : null}
 
                     {showModal ? <div className={styles.chatRoom}>
                         <div className={styles.chatContainer}>
@@ -657,6 +871,25 @@ export default function VideoMeetComponent() {
                             </div>
 
                             <div className={styles.chattingDisplay}>
+                                {amHost && lobby.length > 0 ? <>
+                                    <p className={styles.panelSectionTitle}>Waiting to join ({lobby.length})</p>
+                                    {lobby.map((w) => (
+                                        <div key={w.id} className={styles.waitingRow}>
+                                            <p className={styles.waitingName}>
+                                                {w.name} <span className={styles.waitingUsername}>@{w.username}</span>
+                                            </p>
+                                            <Button size="small" variant="contained" onClick={() => admitUser(w.id)}
+                                                sx={{ background: '#22c55e', minWidth: 0, textTransform: 'none', fontWeight: 600, '&:hover': { background: '#16a34a' } }}>
+                                                Admit
+                                            </Button>
+                                            <Button size="small" variant="outlined" onClick={() => denyUser(w.id)}
+                                                sx={{ color: '#ff5e62', borderColor: 'rgba(255,94,98,0.5)', minWidth: 0, textTransform: 'none', fontWeight: 600 }}>
+                                                Deny
+                                            </Button>
+                                        </div>
+                                    ))}
+                                    <p className={styles.panelSectionTitle}>In the meeting ({participants.length})</p>
+                                </> : null}
                                 {participants.map((p) => (
                                     <div key={p.id} style={{
                                         display: 'flex',
@@ -683,7 +916,7 @@ export default function VideoMeetComponent() {
                                             margin: 0,
                                             fontSize: '0.95rem',
                                             color: 'rgba(255,255,255,0.85)',
-                                        }}>{p.name}{p.id === socketIdRef.current ? ' (You)' : ''}</p>
+                                        }}>{p.name}{p.id === myId ? ' (You)' : ''}{p.isHost ? ' · Host' : ''}</p>
                                     </div>
                                 ))}
                             </div>
@@ -757,6 +990,22 @@ export default function VideoMeetComponent() {
                                 {screen ? <ScreenShare /> : <ScreenShareOff />}
                             </IconButton> : <></>}
 
+                        <IconButton
+                            onClick={() => setShowStats((s) => !s)}
+                            title="Call quality"
+                            sx={{
+                                color: showStats ? '#FF9839' : '#fff',
+                                background: showStats ? 'rgba(255,152,57,0.15)' : 'rgba(255,255,255,0.08)',
+                                borderRadius: '14px',
+                                width: '52px',
+                                height: '52px',
+                                transition: 'all 0.2s ease',
+                                '&:hover': { background: showStats ? 'rgba(255,152,57,0.25)' : 'rgba(255,255,255,0.14)' },
+                            }}
+                        >
+                            <NetworkCheckIcon />
+                        </IconButton>
+
                         <Badge
                             badgeContent={participants.length}
                             sx={{
@@ -829,10 +1078,19 @@ export default function VideoMeetComponent() {
                                 <video
                                     data-socket={video.socketId}
                                     ref={ref => {
-                                        if (ref && video.stream) {
+                                        // only when it changed: re-assigning the same stream restarts the video (flicker)
+                                        if (ref && video.stream && ref.srcObject !== video.stream) {
                                             ref.srcObject = video.stream;
                                         }
                                     }} autoPlay></video>
+                                {showStats && peerStats[video.socketId] ?
+                                    <div className={styles.statsOverlay}>
+                                        <span>Latency {formatStat(peerStats[video.socketId].rttMs, " ms")}</span>
+                                        <span>Loss {formatStat(peerStats[video.socketId].lossPct, "%", 1)}</span>
+                                        <span>Jitter {formatStat(peerStats[video.socketId].jitterMs, " ms")}</span>
+                                        <span>↓ {formatStat(peerStats[video.socketId].recvKbps, " kbps")} · ↑ {formatStat(peerStats[video.socketId].sendKbps, " kbps")}</span>
+                                        <span>Sending: {peerStats[video.socketId].quality}</span>
+                                    </div> : null}
                                 <span style={{
                                     position: 'absolute',
                                     left: '12px',
