@@ -1,182 +1,122 @@
-import React, { useContext, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import "../App.css";
-import logo from "../assets/logo.png";
-import { TextField } from "@mui/material";
-import RestoreIcon from '@mui/icons-material/Restore';
-import Button from '@mui/material/Button';
-import { AuthContext } from "../contexts/AuthContext";
-import VideoCallIcon from '@mui/icons-material/VideoCall';
-import LogoutIcon from '@mui/icons-material/Logout';
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Check, Copy, LogOut } from "lucide-react";
+import SiteHeader from "../components/SiteHeader";
+import MeetingList from "../components/MeetingList";
+import { useJoinMeeting, useMeetingHistory } from "../hooks/useMeetings";
+import { clearToken, getToken, readTokenPayload } from "../utils/auth";
+import { cleanCode, randomCode } from "../utils/meetingCode";
+import { initialsOf } from "../utils/initials";
+import ui from "../styles/ui.module.css";
+import styles from "../styles/home.module.css";
+
+const RECENT_LIMIT = 6;
 
 export default function HomeComponent() {
+    const navigate = useNavigate();
+    const joinMeeting = useJoinMeeting();
+    const { meetings, status } = useMeetingHistory();
 
-        let navigate = useNavigate();
-        const [meetingCode, setMeetingCode] = useState("");
+    const [meetingCode, setMeetingCode] = useState("");
+    const [newCode] = useState(randomCode);
+    const [copied, setCopied] = useState(false);
+    const copyTimer = useRef(null);
 
-        const {addToUserHistory} = useContext(AuthContext);
-        let handleJoinVideoCall = async () => {
-            const code = meetingCode.trim().replace(/\s+/g, "-");
-            if (!code) return;
-            try {
-                await addToUserHistory(code);
-            } catch (e) {
-                // history is a nice-to-have: still join the meeting (a 401 is handled by AuthContext)
-                console.log("Could not save meeting to history:", e);
-            }
-            navigate(`/${code}`)
+    const payload = readTokenPayload(getToken() ?? "");
+    const displayName = payload?.name?.trim() || payload?.username || "";
+    const initials = displayName ? initialsOf(displayName) : "You";
+
+    useEffect(() => () => clearTimeout(copyTimer.current), []);
+
+    const handleJoinVideoCall = (e) => {
+        e.preventDefault();
+        joinMeeting(cleanCode(meetingCode));
+    };
+
+    const copyCode = async () => {
+        try {
+            await navigator.clipboard.writeText(newCode);
+            setCopied(true);
+            clearTimeout(copyTimer.current);
+            copyTimer.current = setTimeout(() => setCopied(false), 2000);
+        } catch {
+            // clipboard blocked (e.g. not https): the code is still on screen to copy by hand
         }
+    };
+
+    const signOut = () => {
+        clearToken();
+        navigate("/auth");
+    };
 
     return (
-        <div className="homePageContainer">
+        <div className={styles.page}>
+            <SiteHeader>
+                <span className={styles.user}>
+                    <span className={styles.avatar} aria-hidden="true">{initials}</span>
+                    <span className={styles.userName}>{displayName || "You"}</span>
+                </span>
+                <button type="button" className={ui.link} onClick={signOut}>
+                    <LogOut size={18} strokeWidth={1.8} aria-hidden="true" />
+                    Sign out
+                </button>
+            </SiteHeader>
 
-            {/* Navigation Bar */}
-            <nav className="homeNavBar">
-                <div className="homeNavBrand">
-                    <h2>Let's Connect</h2>
-                </div>
+            <main className={styles.main}>
+                <div className={styles.left}>
+                    <h1 className={styles.title}>Start or join a meeting</h1>
 
-                <div className="homeNavActions">
-                    <Button
-                        onClick={() => navigate("/history")}
-                        variant="contained"
-                        startIcon={<RestoreIcon />}
-                        sx={{
-                            background: 'linear-gradient(135deg, #00b4d8 0%, #0077b6 100%)',
-                            color: '#fff',
-                            borderRadius: '12px',
-                            textTransform: 'none',
-                            fontWeight: 600,
-                            fontSize: '1rem',
-                            padding: '10px 24px',
-                            boxShadow: '0 4px 18px rgba(0, 180, 216, 0.3)',
-                            transition: 'all 0.3s ease',
-                            '&:hover': {
-                                background: 'linear-gradient(135deg, #0096c7 0%, #005f8a 100%)',
-                                transform: 'translateY(-2px)',
-                                boxShadow: '0 6px 24px rgba(0, 180, 216, 0.45)',
-                            },
-                        }}
-                    >
-                        History
-                    </Button>
-                    
-                    <Button
-                        onClick={() => {
-                            localStorage.removeItem("token");
-                            navigate("/auth");
-                        }}
-                        variant="contained"
-                        startIcon={<LogoutIcon />}
-                        sx={{
-                            background: 'linear-gradient(135deg, #ff5e62 0%, #d63031 100%)',
-                            color: '#fff',
-                            borderRadius: '12px',
-                            textTransform: 'none',
-                            fontWeight: 600,
-                            fontSize: '1rem',
-                            padding: '10px 24px',
-                            boxShadow: '0 4px 18px rgba(255, 94, 98, 0.3)',
-                            transition: 'all 0.3s ease',
-                            '&:hover': {
-                                background: 'linear-gradient(135deg, #e64c50 0%, #b52828 100%)',
-                                transform: 'translateY(-2px)',
-                                boxShadow: '0 6px 24px rgba(255, 94, 98, 0.45)',
-                            },
-                        }}
-                    >
-                        Logout
-                    </Button>
-                </div>
-            </nav>
-
-            {/* Main Content */}
-            <div className="homeMainContent">
-
-                {/* Left Panel — Text & Join Form */}
-                <div className="homeLeftPanel">
-                    <div className="homeHeroContent">
-                        <h1>
-                            <span className="homeHighlight">Video calls</span> with
-                            <br />friends & family
-                        </h1>
-                        <p className="homeSubtext">
-                            Start or join a meeting instantly. Stay connected with the people who matter most — anywhere, anytime.
+                    <section className={styles.card} aria-labelledby="new-meeting-title">
+                        <h2 id="new-meeting-title" className={styles.cardTitle}>New meeting</h2>
+                        <p className={styles.cardText}>
+                            We&apos;ll make a code for you. Copy it and send it to the people you want in the call.
                         </p>
-
-                        <div className="homeJoinForm">
-                            <TextField
-                                onChange={e => setMeetingCode(e.target.value)}
-                                id="meeting-code-input"
-                                placeholder="Enter meeting code"
-                                variant="outlined"
-                                fullWidth
-                                sx={{
-                                    flex: 1,
-                                    '& .MuiOutlinedInput-root': {
-                                        backgroundColor: 'rgba(255,255,255,0.05)',
-                                        borderRadius: '14px',
-                                        color: '#fff',
-                                        fontSize: '1rem',
-                                        transition: 'all 0.3s ease',
-                                        '& fieldset': {
-                                            borderColor: 'rgba(255,255,255,0.12)',
-                                            transition: 'border-color 0.3s ease',
-                                        },
-                                        '&:hover fieldset': {
-                                            borderColor: 'rgba(255,152,57,0.4)',
-                                        },
-                                        '&.Mui-focused fieldset': {
-                                            borderColor: '#FF9839',
-                                            boxShadow: '0 0 0 3px rgba(255,152,57,0.1)',
-                                        },
-                                    },
-                                    '& .MuiInputBase-input': {
-                                        padding: '14px 18px',
-                                        '&::placeholder': {
-                                            color: 'rgba(255,255,255,0.35)',
-                                            opacity: 1,
-                                        },
-                                    },
-                                    '& .MuiInputLabel-root': {
-                                        color: 'rgba(255,255,255,0.5)',
-                                    },
-                                }}
-                            />
-                            <Button
-                                onClick={handleJoinVideoCall}
-                                variant="contained"
-                                startIcon={<VideoCallIcon />}
-                                sx={{
-                                    background: 'linear-gradient(135deg, #FF9839 0%, #ff5e62 100%)',
-                                    color: '#fff',
-                                    fontWeight: 600,
-                                    fontSize: '1rem',
-                                    padding: '12px 32px',
-                                    borderRadius: '14px',
-                                    textTransform: 'none',
-                                    boxShadow: '0 8px 25px rgba(255,152,57,0.3)',
-                                    transition: 'all 0.3s ease',
-                                    whiteSpace: 'nowrap',
-                                    '&:hover': {
-                                        background: 'linear-gradient(135deg, #e68933 0%, #e65050 100%)',
-                                        transform: 'translateY(-2px)',
-                                        boxShadow: '0 12px 35px rgba(255,152,57,0.4)',
-                                    },
-                                }}
-                            >
-                                Join
-                            </Button>
+                        <div className={styles.codeRow}>
+                            <span className={styles.codeBox}>{newCode}</span>
+                            <div className={styles.codeActions}>
+                                <button type="button" className={`${ui.btn} ${ui.outline}`} onClick={copyCode}>
+                                    {copied
+                                        ? <Check size={18} strokeWidth={1.8} aria-hidden="true" />
+                                        : <Copy size={18} strokeWidth={1.8} aria-hidden="true" />}
+                                    {copied ? "Copied" : "Copy"}
+                                </button>
+                                <button type="button" className={`${ui.btn} ${ui.green}`} onClick={() => joinMeeting(newCode)}>
+                                    Start
+                                </button>
+                            </div>
                         </div>
+                        <span className={ui.srOnly} role="status">{copied ? "Code copied" : ""}</span>
+                    </section>
+
+                    <section className={styles.card} aria-labelledby="join-title">
+                        <h2 id="join-title" className={styles.cardTitle}>Join with a code</h2>
+                        <form className={styles.joinRow} onSubmit={handleJoinVideoCall}>
+                            <label className={ui.srOnly} htmlFor="home-code">Meeting code</label>
+                            <input
+                                id="home-code"
+                                className={`${ui.input} ${ui.mono}`}
+                                placeholder="Enter a code"
+                                autoComplete="off"
+                                autoCapitalize="none"
+                                spellCheck={false}
+                                value={meetingCode}
+                                onChange={(e) => setMeetingCode(e.target.value)}
+                            />
+                            <button type="submit" className={`${ui.btn} ${ui.dark}`} disabled={!cleanCode(meetingCode)}>
+                                Join
+                            </button>
+                        </form>
+                    </section>
+                </div>
+
+                <section className={styles.right} aria-labelledby="recent-title">
+                    <div className={styles.recentHead}>
+                        <h2 id="recent-title" className={styles.recentTitle}>Recent meetings</h2>
+                        <Link className={ui.link} to="/history">See all</Link>
                     </div>
-                </div>
-
-                {/* Right Panel — Image */}
-                <div className="homeRightPanel">
-                    <img src={logo} alt="Video conferencing illustration" />
-                </div>
-
-            </div>
+                    <MeetingList meetings={meetings} status={status} limit={RECENT_LIMIT} onRejoin={joinMeeting} />
+                </section>
+            </main>
         </div>
-    )
+    );
 }
