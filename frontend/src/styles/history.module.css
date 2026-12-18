@@ -1,0 +1,39 @@
+/* Meeting history page: the full list at full width */
+
+.page {
+    min-height: 100vh;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+}
+
+.page :where(h1, p) {
+    margin: 0;
+}
+
+.main {
+    box-sizing: border-box; /* 1120 including the side padding, like the header */
+    max-width: var(--content-max);
+    margin: 0 auto;
+    padding: 48px var(--side-pad) 64px;
+}
+
+.title {
+    font: 600 36px/1.2 var(--font-sans);
+}
+
+.subtitle {
+    margin: 8px 0 24px;
+    color: var(--muted);
+    font: 400 16px/1.5 var(--font-sans);
+}
+
+@media (max-width: 560px) {
+    .main {
+        padding-top: 32px;
+    }
+
+    .title {
+        font-size: 30px;
+    }
+}
