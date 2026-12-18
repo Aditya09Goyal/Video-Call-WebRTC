@@ -100,6 +100,10 @@ export default function AuthenticationPage() {
             }
 
             if (formState === 1) { // register
+                if (password.length < 8) { // same rule as the server
+                    setError('Password must be at least 8 characters long');
+                    return;
+                }
                 let result = await handleRegister(name, username, password);
                 console.log(result);
                 setMessages(result);
@@ -141,9 +145,9 @@ export default function AuthenticationPage() {
             setEmailErrorMessage('');
         }
 
-        if (!password.value || password.value.length < 6) {
+        if (!password.value || password.value.length < 8) {
             setPasswordError(true);
-            setPasswordErrorMessage('Password must be at least 6 characters long.');
+            setPasswordErrorMessage('Password must be at least 8 characters long.');
             isValid = false;
         } else {
             setPasswordError(false);
