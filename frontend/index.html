@@ -4,7 +4,31 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/src/assets/main_logo.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Video Conferencing App</title>
+    <title>Video Call</title>
+
+    <!-- Set the theme before anything is drawn, so the page never flashes the wrong colours.
+         Same rules as src/theme/theme.js: saved choice, else high contrast, else dark, else light. -->
+    <script>
+      (function () {
+        var themes = ["light", "dark", "grey", "contrast"];
+        var theme = null;
+        try { theme = localStorage.getItem("vc-theme"); } catch (e) { theme = null; }
+        if (themes.indexOf(theme) === -1) {
+          var mq = window.matchMedia;
+          if (mq && mq("(prefers-contrast: more)").matches) theme = "contrast";
+          else if (mq && mq("(prefers-color-scheme: dark)").matches) theme = "dark";
+          else theme = "light";
+        }
+        document.documentElement.setAttribute("data-theme", theme);
+      })();
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+    />
   </head>
   <body>
     <div id="root"></div>

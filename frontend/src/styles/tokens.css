@@ -1,0 +1,202 @@
+/*
+  Theme tokens. The theme is chosen with data-theme on <html>: light | dark | grey | contrast.
+  Components must only use these variables, never a hard-coded colour.
+  Page tokens are for the light pages; room tokens are for the meeting screen.
+*/
+
+:root,
+[data-theme="light"] {
+    color-scheme: light;
+
+    --paper: #F5F4EF;
+    --surface: #FFFFFF;
+    --ink: #1A1A1A;
+    --text-2: #45433F;
+    --muted: #5C5A55;
+    --line: #D9D6CC;
+    --input-border: #B9B5AA;
+    --accent: #1E6B47;
+    --on-accent: #FFFFFF;
+    --danger: #B3261E;
+    --on-danger: #FFFFFF;
+    --error-bg: #FBEDEB;
+    --error-border: #E3B8B3;
+    --error-text: #8C1D16;
+    --success-text: #1E6B47;
+    --focus: #1E6B47;
+
+    --room-bg: #121212;
+    --panel: #1C1C1C;
+    --tile: #232323;
+    --btn: #2C2C2C;
+    --room-line: #2E2E2E;
+    --room-text: #EDEDED;
+    --room-muted: #A3A3A3;
+    --speaking: #4CAF7D;
+    --room-focus: #EDEDED;
+
+    /* borders that only the high-contrast theme draws */
+    --panel-border: transparent;
+    --btn-border: transparent;
+
+    /* name tags on video tiles: black at 60% */
+    --tag-bg: rgba(0, 0, 0, 0.6);
+    --tag-text: #FFFFFF;
+}
+
+[data-theme="dark"] {
+    color-scheme: dark;
+
+    --paper: #161616;
+    --surface: #1F1F1F;
+    --ink: #EDEDED;
+    --text-2: #C9C9C9;
+    --muted: #A3A3A3;
+    --line: #2E2E2E;
+    --input-border: #4A4A4A;
+    --accent: #4CAF7D;
+    --on-accent: #0B1A12;
+    --danger: #C62828;
+    --on-danger: #FFFFFF;
+    --error-bg: #3A1A18;
+    --error-border: #6B2A25;
+    --error-text: #F2B8B5;
+    --success-text: #7FD1A5;
+    --focus: #7FD1A5;
+
+    --room-bg: #0D0D0D;
+    --panel: #1C1C1C;
+    --tile: #232323;
+    --btn: #2C2C2C;
+    --room-line: #2E2E2E;
+    --room-text: #EDEDED;
+    --room-muted: #A3A3A3;
+    --speaking: #4CAF7D;
+    --room-focus: #EDEDED;
+
+    --panel-border: transparent;
+    --btn-border: transparent;
+    --tag-bg: rgba(0, 0, 0, 0.6);
+    --tag-text: #FFFFFF;
+}
+
+[data-theme="grey"] {
+    color-scheme: light;
+
+    --paper: #E4E6E9;
+    --surface: #F2F3F5;
+    --ink: #1D2125;
+    --text-2: #3C4249;
+    --muted: #545B63;
+    --line: #C6CAD0;
+    --input-border: #9AA1A9;
+    --accent: #1E6B47;
+    --on-accent: #FFFFFF;
+    --danger: #B3261E;
+    --on-danger: #FFFFFF;
+    --error-bg: #F6E3E2;
+    --error-border: #DDB1AD;
+    --error-text: #8C1D16;
+    --success-text: #1E6B47;
+    --focus: #1D2125;
+
+    --room-bg: #1E2124;
+    --panel: #272B2F;
+    --tile: #2E3236;
+    --btn: #3A3F44;
+    --room-line: #3A3F44;
+    --room-text: #E8EAED;
+    --room-muted: #A9AFB6;
+    --speaking: #4CAF7D;
+    --room-focus: #E8EAED;
+
+    --panel-border: transparent;
+    --btn-border: transparent;
+    --tag-bg: rgba(0, 0, 0, 0.6);
+    --tag-text: #FFFFFF;
+}
+
+[data-theme="contrast"] {
+    color-scheme: light;
+
+    --paper: #FFFFFF;
+    --surface: #FFFFFF;
+    --ink: #000000;
+    --text-2: #000000;
+    --muted: #333333;
+    --line: #000000;
+    --input-border: #000000;
+    --accent: #00562F;
+    --on-accent: #FFFFFF;
+    --danger: #A1000B;
+    --on-danger: #FFFFFF;
+    --error-bg: #FFFFFF;
+    --error-border: #A1000B;
+    --error-text: #A1000B;
+    --success-text: #00562F;
+    --focus: #000000;
+
+    --room-bg: #000000;
+    --panel: #000000;
+    --tile: #111111;
+    --btn: #000000;
+    --room-line: #FFFFFF;
+    --room-text: #FFFFFF;
+    --room-muted: #E0E0E0;
+    --speaking: #FFD400;
+    --room-focus: #FFD400;
+
+    --panel-border: #FFFFFF;
+    --btn-border: #FFFFFF;
+    --tag-bg: #000000;
+    --tag-text: #FFFFFF;
+}
+
+/* ---------- shared, theme-independent values ---------- */
+:root {
+    --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+
+    --radius-control: 6px;  /* buttons, inputs */
+    --radius-card: 8px;     /* cards, tiles */
+    --radius-preview: 10px; /* large video preview */
+
+    --h-main: 48px;      /* main inputs / buttons */
+    --h-secondary: 44px; /* secondary buttons, minimum touch target */
+
+    --content-max: 1120px;
+    --side-pad: 40px;
+}
+
+@media (max-width: 600px) {
+    :root {
+        --side-pad: 20px;
+    }
+}
+
+/* ---------- base ---------- */
+html,
+body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* one visible focus ring for every interactive element */
+:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+    }
+}
