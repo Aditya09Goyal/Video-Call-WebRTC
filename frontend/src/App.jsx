@@ -2,7 +2,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-d
 import LandingPage from './pages/landing.jsx';
 import AuthenticationPage from './pages/authentication.jsx';
 import AuthProvider from './contexts/AuthContext.jsx';
-import AppTheme from './shared-theme/AppTheme.jsx';
+import ThemeProvider from './theme/ThemeContext.jsx';
 import VideoMeetComponent from './pages/VideoMeet.jsx';
 import HomeComponent from './pages/home.jsx';
 import History from './pages/history.jsx';
@@ -20,7 +20,7 @@ function App() {
   return (
    <>
    <SpeedInsights />
-   <AppTheme>
+   <ThemeProvider>
    <Router>
     <AuthProvider>
     <Routes>
@@ -35,7 +35,7 @@ function App() {
     </Routes>
     </AuthProvider>
    </Router>
-   </AppTheme>
+   </ThemeProvider>
    </> 
   )
 }
