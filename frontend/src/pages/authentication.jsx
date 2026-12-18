@@ -1,374 +1,212 @@
-import * as React from 'react';
-import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
-import MuiCard from '@mui/material/Card';
-import FormLabel from '@mui/material/FormLabel';
-import FormControl from '@mui/material/FormControl';
-import Link from '@mui/material/Link';
-import TextField from '@mui/material/TextField';
-import Typography from '@mui/material/Typography';
+import { useContext, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { AlertCircle, ArrowLeft, CheckCircle2 } from "lucide-react";
+import { AuthContext } from "../contexts/AuthContext.jsx";
+import SiteHeader from "../components/SiteHeader";
+import ui from "../styles/ui.module.css";
+import styles from "../styles/auth.module.css";
 
-import { styled } from '@mui/material/styles';
-import { useContext } from 'react';
-import { AuthContext } from '../contexts/AuthContext.jsx';
-
-import { Snackbar } from '@mui/material';
-import '../App.css';
-
-const Card = styled(MuiCard)(() => ({
-    display: 'flex',
-    flexDirection: 'column',
-    alignSelf: 'center',
-    width: '100%',
-    maxWidth: '460px',
-    padding: '2.5rem',
-    gap: '1.5rem',
-    background: 'rgba(255, 255, 255, 0.04)',
-    backdropFilter: 'blur(20px)',
-    WebkitBackdropFilter: 'blur(20px)',
-    border: '1px solid rgba(255, 255, 255, 0.08)',
-    borderRadius: '24px',
-    boxShadow: '0 25px 60px rgba(0, 0, 0, 0.4), 0 0 80px rgba(255, 152, 57, 0.06)',
-    animation: 'fadeIn 0.8s ease-out',
-}));
-
-// Shared sx for text fields
-const textFieldSx = {
-    '& .MuiOutlinedInput-root': {
-        backgroundColor: 'rgba(255, 255, 255, 0.05)',
-        borderRadius: '12px',
-        color: '#fff',
-        transition: 'all 0.3s ease',
-        '& fieldset': {
-            borderColor: 'rgba(255, 255, 255, 0.12)',
-            transition: 'border-color 0.3s ease',
-        },
-        '&:hover fieldset': {
-            borderColor: 'rgba(255, 152, 57, 0.4)',
-        },
-        '&.Mui-focused fieldset': {
-            borderColor: '#FF9839',
-            boxShadow: '0 0 0 3px rgba(255, 152, 57, 0.1)',
-        },
-    },
-    '& .MuiInputBase-input': {
-        color: '#fff',
-        fontSize: '0.95rem',
-        '&::placeholder': {
-            color: 'rgba(255, 255, 255, 0.35)',
-            opacity: 1,
-        },
-    },
-    '& .MuiFormHelperText-root': {
-        color: '#ff6b6b',
-    },
-};
-
-const formLabelSx = {
-    color: 'rgba(255, 255, 255, 0.8)',
-    fontWeight: 500,
-    fontSize: '0.9rem',
-    mb: 0.5,
-    '&.Mui-focused': {
-        color: '#FF9839',
-    },
-};
+// formState: 0 = sign in, 1 = create account (same values as before)
+const TABS = [
+    { state: 0, id: "auth-tab-signin", label: "Sign in" },
+    { state: 1, id: "auth-tab-register", label: "Create account" },
+];
 
 export default function AuthenticationPage() {
-    const [emailError, setEmailError] = React.useState(false);
-    const [emailErrorMessage, setEmailErrorMessage] = React.useState('');
-    const [passwordError, setPasswordError] = React.useState(false);
-    const [passwordErrorMessage, setPasswordErrorMessage] = React.useState('');
-    const [open, setOpen] = React.useState(false);
-    const [username, setUsername] = React.useState('');
-    const [password, setPassword] = React.useState('');
-    const [name, setName] = React.useState('');
-    const [error, setError] = React.useState(); // for error message
-    const [messages, setMessages] = React.useState();
+    const location = useLocation();
+    const [username, setUsername] = useState("");
+    const [password, setPassword] = useState("");
+    const [name, setName] = useState("");
+    const [error, setError] = useState("");
+    const [messages, setMessages] = useState(""); // success text after creating an account
+    const [submitting, setSubmitting] = useState(false);
 
-    const [formState, setFormState] = React.useState(0);
-    const {handleRegister, handleLogin} = useContext(AuthContext);
+    // the Register button on the landing page opens the "Create account" tab
+    const [formState, setFormState] = useState(location.state?.mode === "register" ? 1 : 0);
+    const { handleRegister, handleLogin } = useContext(AuthContext);
+    const tabRefs = useRef([]);
 
-    let handleAuth = async () => {
+    const handleAuth = async () => {
         try {
             // Clear previous errors
-            setError('');
-            
+            setError("");
+            setSubmitting(true);
+
             if (formState === 0) { // login
-                let result = await handleLogin(username, password)
-                
+                await handleLogin(username, password);
             }
 
             if (formState === 1) { // register
                 if (password.length < 8) { // same rule as the server
-                    setError('Password must be at least 8 characters long');
+                    setError("Password must be at least 8 characters long");
                     return;
                 }
-                let result = await handleRegister(name, username, password);
-                console.log(result);
+                const result = await handleRegister(name, username, password);
                 setMessages(result);
-                setOpen(true);
-                setError(''); // Clear error on success
+                setError(""); // Clear error on success
                 setFormState(0);
-                setPassword('');
-                setUsername('');
+                setPassword("");
+                setUsername("");
             }
         }
-        catch(err) {
-            let message = err.response?.data?.message || err.message || 'An error occurred';
+        catch (err) {
+            const message = err.response?.data?.message || err.message || "An error occurred";
             setError(message);
-            setOpen(false); // Close success snackbar if error occurs
+            setMessages(""); // hide the success box if an error occurs
         }
-    }
-
-
-    const handleClickOpen = () => {
-        setOpen(true);
+        finally {
+            setSubmitting(false);
+        }
     };
 
-    const handleClose = () => {
-        setOpen(false);
+    const onSubmit = (e) => {
+        e.preventDefault();
+        if (!submitting) handleAuth();
     };
 
-    const validateInputs = () => {
-        const email = document.getElementById('email');
-        const password = document.getElementById('password');
-
-        let isValid = true;
-
-        if (!email.value || !/\S+@\S+\.\S+/.test(email.value)) {
-            setEmailError(true);
-            setEmailErrorMessage('Please enter a valid email address.');
-            isValid = false;
-        } else {
-            setEmailError(false);
-            setEmailErrorMessage('');
-        }
-
-        if (!password.value || password.value.length < 8) {
-            setPasswordError(true);
-            setPasswordErrorMessage('Password must be at least 8 characters long.');
-            isValid = false;
-        } else {
-            setPasswordError(false);
-            setPasswordErrorMessage('');
-        }
-
-        return isValid;
+    const switchTo = (state) => {
+        setFormState(state);
+        setError("");
+        setMessages("");
     };
+
+    // arrow keys move between the two tabs (standard tabs keyboard pattern)
+    const onTabKeyDown = (e, index) => {
+        let next = null;
+        if (e.key === "ArrowRight") next = (index + 1) % TABS.length;
+        if (e.key === "ArrowLeft") next = (index - 1 + TABS.length) % TABS.length;
+        if (e.key === "Home") next = 0;
+        if (e.key === "End") next = TABS.length - 1;
+        if (next === null) return;
+        e.preventDefault();
+        switchTo(TABS[next].state);
+        tabRefs.current[next]?.focus();
+    };
+
+    const isRegister = formState === 1;
+    const activeTab = TABS.find((t) => t.state === formState);
 
     return (
-        <div className="authPageContainer">
-            <Card variant="outlined">
-                {/* Header */}
-                <Box sx={{ textAlign: 'center', mb: 1 }}>
-                    <Typography
-                        sx={{
-                            fontSize: '1.5rem',
-                            fontWeight: 700,
-                            background: 'linear-gradient(90deg, #FF9839, #ff5e62)',
-                            WebkitBackgroundClip: 'text',
-                            WebkitTextFillColor: 'transparent',
-                            mb: 0.5,
-                            letterSpacing: '-0.3px',
-                        }}
-                    >
-                        Video Conferencing
-                    </Typography>
-                    <Typography
-                        component="h1"
-                        sx={{
-                            fontSize: 'clamp(1.6rem, 4vw, 2rem)',
-                            fontWeight: 700,
-                            color: '#fff',
-                        }}
-                    >
-                        {formState === 0 ? 'Welcome Back' : 'Create Account'}
-                    </Typography>
-                    <Typography
-                        sx={{
-                            fontSize: '0.9rem',
-                            color: 'rgba(255, 255, 255, 0.5)',
-                            mt: 0.5,
-                        }}
-                    >
-                        {formState === 0 ? 'Sign in to continue your journey' : 'Get started with a free account'}
-                    </Typography>
-                </Box>
+        <div className={styles.page}>
+            <SiteHeader>
+                <Link className={ui.link} to="/">
+                    <ArrowLeft size={18} strokeWidth={1.8} aria-hidden="true" />
+                    Back to home
+                </Link>
+            </SiteHeader>
 
-                <Box
-                    component="form"
+            <main className={styles.main}>
+                <h1 className={styles.title}>{isRegister ? "Create account" : "Sign in"}</h1>
+                <p className={styles.subtitle}>
+                    Sign in to start or join meetings. Your meeting history is saved.
+                </p>
+
+                <div className={styles.tabs} role="tablist" aria-label="Sign in or create an account">
+                    {TABS.map((tab, index) => {
+                        const selected = tab.state === formState;
+                        return (
+                            <button
+                                key={tab.id}
+                                ref={(el) => { tabRefs.current[index] = el; }}
+                                id={tab.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={selected}
+                                aria-controls="auth-form"
+                                tabIndex={selected ? 0 : -1}
+                                className={`${styles.tab} ${selected ? styles.tabActive : ""}`}
+                                onClick={() => switchTo(tab.state)}
+                                onKeyDown={(e) => onTabKeyDown(e, index)}
+                            >
+                                {tab.label}
+                            </button>
+                        );
+                    })}
+                </div>
+
+                <form
+                    id="auth-form"
+                    role="tabpanel"
+                    aria-labelledby={activeTab.id}
+                    className={styles.form}
+                    onSubmit={onSubmit}
                     noValidate
-                    sx={{ display: 'flex', flexDirection: 'column', width: '100%', gap: 2 }}
                 >
-
-                    {formState === 1 ?
-                        <FormControl>
-                            <FormLabel htmlFor="fullName" sx={formLabelSx}>Full Name</FormLabel>
-                            <TextField
-                                error={emailError}
-                                helperText={emailErrorMessage}
+                    {isRegister && (
+                        <div>
+                            <label className={ui.label} htmlFor="fullName">Full name</label>
+                            <input
                                 id="fullName"
-                                type="string"
                                 name="fullName"
-                                placeholder="Enter your full name"
-                                autoFocus
+                                type="text"
+                                className={ui.input}
+                                autoComplete="name"
                                 required
-                                fullWidth
-                                variant="outlined"
-                                color={emailError ? 'error' : 'primary'}
-                                sx={textFieldSx}
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
-                            /> </FormControl> : <></>}
+                            />
+                        </div>
+                    )}
 
-
-
-                    <FormControl>
-                        <FormLabel htmlFor="username" sx={formLabelSx}>Username</FormLabel>
-                        <TextField
-                            error={emailError}
-                            helperText={emailErrorMessage}
+                    <div>
+                        <label className={ui.label} htmlFor="username">Username</label>
+                        <input
                             id="username"
-                            type="string"
                             name="username"
-                            placeholder="Enter your username"
-                            autoFocus
+                            type="text"
+                            className={ui.input}
+                            autoComplete="username"
+                            autoCapitalize="none"
+                            spellCheck={false}
                             required
-                            fullWidth
-                            variant="outlined"
-                            color={emailError ? 'error' : 'primary'}
-                            sx={textFieldSx}
                             value={username}
                             onChange={(e) => setUsername(e.target.value)}
                         />
-                    </FormControl>
-                    <FormControl>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <FormLabel htmlFor="password" sx={formLabelSx}>Password</FormLabel>
-                            {formState === 0 && (
-                                <Link
-                                    component="button"
-                                    type="button"
-                                    onClick={handleClickOpen}
-                                    variant="body2"
-                                    sx={{
-                                        color: '#FF9839',
-                                        textDecoration: 'none',
-                                        fontSize: '0.8rem',
-                                        fontWeight: 500,
-                                        '&:hover': {
-                                            color: '#ff5e62',
-                                            textDecoration: 'none',
-                                        },
-                                    }}
-                                >
-                                </Link>
+                    </div>
+
+                    <div>
+                        <div className={styles.labelRow}>
+                            <label className={ui.label} htmlFor="password">Password</label>
+                            {isRegister && (
+                                <span id="password-hint" className={ui.hint}>At least 8 characters</span>
                             )}
-                        </Box>
-                        <TextField
-                            error={passwordError}
-                            helperText={passwordErrorMessage}
-                            name="password"
-                            placeholder="••••••••"
-                            type="password"
+                        </div>
+                        <input
                             id="password"
-                            autoComplete="current-password"
+                            name="password"
+                            type="password"
+                            className={ui.input}
+                            autoComplete={isRegister ? "new-password" : "current-password"}
+                            aria-describedby={isRegister ? "password-hint" : undefined}
                             required
-                            fullWidth
-                            variant="outlined"
-                            color={passwordError ? 'error' : 'primary'}
-                            sx={textFieldSx}
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                         />
-                        {error && (
-                            <Typography sx={{
-                                color: '#ff6b6b',
-                                fontSize: '0.85rem',
-                                mt: 1,
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 0.5,
-                            }}>
-                                ⚠ {error}
-                            </Typography>
-                        )}
-                    </FormControl>
+                    </div>
 
-                    <Button
-                        type="button"
-                        fullWidth
-                        variant="contained"
-                        onClick={handleAuth}
-                        sx={{
-                            background: 'linear-gradient(135deg, #FF9839 0%, #ff5e62 100%)',
-                            color: '#fff',
-                            fontWeight: 600,
-                            fontSize: '1rem',
-                            padding: '0.85rem',
-                            borderRadius: '12px',
-                            textTransform: 'none',
-                            boxShadow: '0 8px 25px rgba(255, 152, 57, 0.3)',
-                            transition: 'all 0.3s ease',
-                            '&:hover': {
-                                background: 'linear-gradient(135deg, #e68933 0%, #e65050 100%)',
-                                transform: 'translateY(-2px)',
-                                boxShadow: '0 12px 35px rgba(255, 152, 57, 0.4)',
-                            },
-                        }}
+                    {error && (
+                        <div className={ui.error} role="alert">
+                            <AlertCircle size={18} strokeWidth={1.8} aria-hidden="true" className={styles.boxIcon} />
+                            <span>{error}</span>
+                        </div>
+                    )}
+
+                    {messages && !error && (
+                        <div className={ui.success} role="status">
+                            <CheckCircle2 size={18} strokeWidth={1.8} aria-hidden="true" className={styles.boxIcon} />
+                            <span>{messages}. You can sign in now.</span>
+                        </div>
+                    )}
+
+                    <button
+                        type="submit"
+                        className={`${ui.btn} ${ui.dark} ${ui.full}`}
+                        disabled={submitting}
                     >
-                        {formState === 0 ? 'Sign In' : 'Create Account'}
-                    </Button>
-
-                    {formState === 0 ? <Typography sx={{ textAlign: 'center', color: 'rgba(255,255,255,0.55)', fontSize: '0.9rem' }}>
-                        Don&apos;t have an account?{' '}
-                        <span>
-                            <Link
-                                variant="body2"
-                                sx={{
-                                    color: '#FF9839',
-                                    fontWeight: 600,
-                                    cursor: 'pointer',
-                                    textDecoration: 'none',
-                                    '&:hover': { color: '#ff5e62', textDecoration: 'underline' },
-                                }}
-                                component="button"
-                                type="button"
-                                onClick={() => setFormState(1)}
-                            >
-                                Sign up
-                            </Link>
-                        </span>
-                    </Typography> : <Typography sx={{ textAlign: 'center', color: 'rgba(255,255,255,0.55)', fontSize: '0.9rem' }}>
-                        Already have an account?{' '}
-                        <span>
-                            <Link
-                                variant="body2"
-                                sx={{
-                                    color: '#FF9839',
-                                    fontWeight: 600,
-                                    cursor: 'pointer',
-                                    textDecoration: 'none',
-                                    '&:hover': { color: '#ff5e62', textDecoration: 'underline' },
-                                }}
-                                component="button"
-                                type="button"
-                                onClick={() => setFormState(0)}
-                            >
-                                Sign in
-                            </Link>
-                        </span>
-                    </Typography>}
-
-                </Box>
-                <Snackbar
-                    open={open}
-                    autoHideDuration={4000}
-                    onClose={handleClose}
-                    message={messages}
-                />
-            </Card>
+                        {isRegister ? "Create account" : "Sign in"}
+                    </button>
+                </form>
+            </main>
         </div>
     );
 }
