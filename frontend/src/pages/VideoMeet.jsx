@@ -1,25 +1,12 @@
 import React, { useRef, useState, useEffect } from "react";
-import { TextField, Button, IconButton, Badge } from "@mui/material";
 import io from "socket.io-client";
 import { useNavigate, useParams } from "react-router-dom";
-import styles from "../styles/videoComponent.module.css";
-import VideocamOffTwoToneIcon from '@mui/icons-material/VideocamOffTwoTone';
-import VideocamTwoToneIcon from '@mui/icons-material/VideocamTwoTone';
-import CallEndTwoToneIcon from '@mui/icons-material/CallEndTwoTone';
-import MicOffTwoToneIcon from '@mui/icons-material/MicOffTwoTone';
-import MicNoneTwoToneIcon from '@mui/icons-material/MicNoneTwoTone';
-import ScreenShare from '@mui/icons-material/ScreenShareTwoTone';
-import ScreenShareOff from '@mui/icons-material/StopScreenShareTwoTone';
-import ChatIcon from '@mui/icons-material/Chat';
-import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
-import SendRoundedIcon from '@mui/icons-material/SendRounded';
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import NetworkCheckIcon from '@mui/icons-material/NetworkCheck';
-import '../App.css';
-import { Mic, MicOff, Video, VideoOff } from "lucide-react";
+import { Gauge, MessageSquare, Mic, MicOff, MonitorUp, PhoneOff, SendHorizontal, Users, Video, VideoOff, WifiOff, X } from "lucide-react";
 import SiteHeader from "../components/SiteHeader";
+import ThemeSwitcher from "../components/ThemeSwitcher";
 import ui from "../styles/ui.module.css";
 import lobbyStyles from "../styles/lobby.module.css";
+import roomStyles from "../styles/room.module.css";
 import { initialsOf } from "../utils/initials";
 
 import { server } from "../environment";
@@ -31,6 +18,24 @@ const ICE_RESTART_DELAY_MS = 4000; // a "disconnected" connection often recovers
 
 const formatStat = (value, unit, digits = 0) =>
     typeof value === "number" && Number.isFinite(value) ? `${value.toFixed(digits)}${unit}` : "–";
+
+// call timer: "4:07", "12:48", "1:02:05"
+const formatDuration = (totalSeconds) => {
+    const h = Math.floor(totalSeconds / 3600);
+    const m = Math.floor((totalSeconds % 3600) / 60);
+    const s = String(totalSeconds % 60).padStart(2, "0");
+    return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+};
+
+// chat time: "4:12 pm"
+const formatClock = (time) => {
+    const d = new Date(time);
+    const h = d.getHours() % 12 || 12;
+    return `${h}:${String(d.getMinutes()).padStart(2, "0")} ${d.getHours() < 12 ? "am" : "pm"}`;
+};
+
+// video grid: 1 → full, 2 → 2 columns, 3–4 → 2×2, 5–6 → 3×2, more → 3 columns that scroll
+const gridLayoutFor = (count) => (count <= 1 ? "1" : count === 2 ? "2" : count <= 4 ? "4" : count <= 6 ? "6" : "many");
 
 // the name typed on the landing page, else the account's name
 const initialDisplayName = () => {
@@ -119,6 +124,15 @@ export default function VideoMeetComponent() {
     const statsPrevRef = useRef({}); // peerId -> previous getStats snapshot
 
     const amHost = participants.some((p) => p.id === myId && p.isHost);
+
+    // call timer shown in the control bar (seconds since we got into the meeting)
+    const [callSeconds, setCallSeconds] = useState(0);
+    useEffect(() => {
+        if (joinState !== "joined") return;
+        const start = Date.now();
+        const timer = setInterval(() => setCallSeconds(Math.floor((Date.now() - start) / 1000)), 1000);
+        return () => clearInterval(timer);
+    }, [joinState]);
 
     // ---------- tracks ----------
 
@@ -363,7 +377,7 @@ export default function VideoMeetComponent() {
     // ---------- chat ----------
 
     const addMessage = (data, sender, socketIdSender) => {
-        setMessages((prev) => [...prev, { sender, data }]);
+        setMessages((prev) => [...prev, { sender, data, time: Date.now() }]);
         if (socketIdSender !== socketIdRef.current) {
             setNewMessages((n) => n + 1);
         }
@@ -719,406 +733,262 @@ export default function VideoMeetComponent() {
                         </button>
                     </main>
                 </div> :
-                <div className={styles.meetVideoContainer}>
+                <div className={roomStyles.room}>
+                    <h1 className={ui.srOnly}>Meeting {meetingCode}</h1>
 
-                    {reconnecting ? <div className={styles.reconnectBanner}>Connection lost — reconnecting…</div> : null}
+                    {reconnecting ?
+                        <div className={roomStyles.reconnectBanner} role="status">
+                            <WifiOff size={18} strokeWidth={1.8} aria-hidden="true" />
+                            Connection lost — reconnecting…
+                        </div> : null}
 
                     {amHost && lobby.length > 0 ?
-                        <div className={styles.lobbyBanner}>
-                            <span className={styles.lobbyBannerText}>
+                        <div className={roomStyles.lobbyBanner} role="status">
+                            <span className={roomStyles.lobbyBannerText}>
                                 <b>{lobby[0].name}</b> (@{lobby[0].username}) wants to join
                                 {lobby.length > 1 ? ` · +${lobby.length - 1} more` : ""}
                             </span>
-                            <Button size="small" variant="contained" onClick={() => admitUser(lobby[0].id)}
-                                sx={{ background: '#22c55e', textTransform: 'none', fontWeight: 600, '&:hover': { background: '#16a34a' } }}>
-                                Admit
-                            </Button>
-                            <Button size="small" variant="outlined" onClick={() => denyUser(lobby[0].id)}
-                                sx={{ color: '#ff5e62', borderColor: 'rgba(255,94,98,0.5)', textTransform: 'none', fontWeight: 600 }}>
-                                Deny
-                            </Button>
-                            {lobby.length > 1 ?
-                                <Button size="small" onClick={() => { setShowPeople(true); setModal(false); }}
-                                    sx={{ color: '#FF9839', textTransform: 'none', fontWeight: 600 }}>
-                                    View all
-                                </Button> : null}
+                            <span className={roomStyles.bannerActions}>
+                                <button type="button" className={`${roomStyles.smallBtn} ${roomStyles.admit}`} onClick={() => admitUser(lobby[0].id)}>
+                                    Admit
+                                </button>
+                                <button type="button" className={roomStyles.smallBtn} onClick={() => denyUser(lobby[0].id)}>
+                                    Deny
+                                </button>
+                                {lobby.length > 1 ?
+                                    <button type="button" className={roomStyles.textBtn} onClick={() => { setShowPeople(true); setModal(false); }}>
+                                        View all
+                                    </button> : null}
+                            </span>
                         </div> : null}
 
-                    {showModal ? <div className={styles.chatRoom}>
-                        <div className={styles.chatContainer}>
-                            <div style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                padding: '18px 24px 14px',
-                                borderBottom: '1px solid rgba(255,255,255,0.06)',
-                                flexShrink: 0,
-                            }}>
-                                <h1 style={{
-                                    margin: 0,
-                                    fontSize: '1.3rem',
-                                    fontWeight: 700,
-                                    color: '#fff',
-                                    padding: 0,
-                                    border: 'none',
-                                }}>Chat</h1>
-                                <IconButton
-                                    onClick={() => { setModal(false); }}
-                                    sx={{
-                                        color: 'rgba(255,255,255,0.5)',
-                                        '&:hover': { color: '#ff5e62', background: 'rgba(255,94,98,0.1)' },
-                                    }}
-                                    size="small"
-                                >
-                                    <CloseRoundedIcon />
-                                </IconButton>
-                            </div>
-
-                            <div className={styles.chattingDisplay}>
-
-                                {messages.length > 0 ? messages.map((item, index) => {
-                                    return (
-                                        <div key={index} style={{
-                                            padding: '10px 14px',
-                                            background: 'rgba(255,255,255,0.04)',
-                                            borderRadius: '12px',
-                                            border: '1px solid rgba(255,255,255,0.05)',
-                                        }}>
-                                            <p style={{
-                                                fontWeight: 600,
-                                                fontSize: '0.85rem',
-                                                color: '#FF9839',
-                                                margin: '0 0 4px 0',
-                                            }}>{item.sender}</p>
-                                            <p style={{
-                                                margin: 0,
-                                                fontSize: '0.9rem',
-                                                color: 'rgba(255,255,255,0.85)',
-                                                lineHeight: 1.5,
-                                            }}>{item.data}</p>
-                                        </div>
-                                    )
-                                }) : <p style={{
-                                    color: 'rgba(255,255,255,0.3)',
-                                    textAlign: 'center',
-                                    marginTop: '2rem',
-                                    fontSize: '0.9rem',
-                                }}>Start a conversation</p>}
-
-                            </div>
-                            <div className={styles.chattingArea}>
-                                <TextField
-                                    value={message}
-                                    onChange={(e) => setMessage(e.target.value)}
-                                    onKeyDown={(e) => { if (e.key === 'Enter') sendMessage(); }}
-                                    id="chat-input"
-                                    placeholder="Type a message..."
-                                    variant="outlined"
-                                    fullWidth
-                                    size="small"
-                                    sx={{
-                                        '& .MuiOutlinedInput-root': {
-                                            backgroundColor: 'rgba(255,255,255,0.05)',
-                                            borderRadius: '12px',
-                                            color: '#fff',
-                                            fontSize: '0.9rem',
-                                            '& fieldset': { borderColor: 'rgba(255,255,255,0.1)' },
-                                            '&:hover fieldset': { borderColor: 'rgba(255,152,57,0.3)' },
-                                            '&.Mui-focused fieldset': { borderColor: '#FF9839' },
-                                        },
-                                        '& .MuiInputBase-input::placeholder': {
-                                            color: 'rgba(255,255,255,0.3)',
-                                            opacity: 1,
-                                        },
-                                    }}
-                                />
-                                <IconButton
-                                    onClick={sendMessage}
-                                    sx={{
-                                        background: 'linear-gradient(135deg, #FF9839, #ff5e62)',
-                                        color: '#fff',
-                                        borderRadius: '12px',
-                                        width: '42px',
-                                        height: '42px',
-                                        flexShrink: 0,
-                                        '&:hover': {
-                                            background: 'linear-gradient(135deg, #e68933, #e65050)',
-                                        },
-                                    }}
-                                >
-                                    <SendRoundedIcon fontSize="small" />
-                                </IconButton>
-                            </div>
-                        </div>
-                    </div> : <></>}
-
-                    {showPeople ? <div className={styles.chatRoom}>
-                        <div className={styles.chatContainer}>
-                            <div style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                padding: '18px 24px 14px',
-                                borderBottom: '1px solid rgba(255,255,255,0.06)',
-                                flexShrink: 0,
-                            }}>
-                                <h1 style={{
-                                    margin: 0,
-                                    fontSize: '1.3rem',
-                                    fontWeight: 700,
-                                    color: '#fff',
-                                    padding: 0,
-                                    border: 'none',
-                                }}>Participants ({participants.length})</h1>
-                                <IconButton
-                                    onClick={() => { setShowPeople(false); }}
-                                    sx={{
-                                        color: 'rgba(255,255,255,0.5)',
-                                        '&:hover': { color: '#ff5e62', background: 'rgba(255,94,98,0.1)' },
-                                    }}
-                                    size="small"
-                                >
-                                    <CloseRoundedIcon />
-                                </IconButton>
-                            </div>
-
-                            <div className={styles.chattingDisplay}>
-                                {amHost && lobby.length > 0 ? <>
-                                    <p className={styles.panelSectionTitle}>Waiting to join ({lobby.length})</p>
-                                    {lobby.map((w) => (
-                                        <div key={w.id} className={styles.waitingRow}>
-                                            <p className={styles.waitingName}>
-                                                {w.name} <span className={styles.waitingUsername}>@{w.username}</span>
-                                            </p>
-                                            <Button size="small" variant="contained" onClick={() => admitUser(w.id)}
-                                                sx={{ background: '#22c55e', minWidth: 0, textTransform: 'none', fontWeight: 600, '&:hover': { background: '#16a34a' } }}>
-                                                Admit
-                                            </Button>
-                                            <Button size="small" variant="outlined" onClick={() => denyUser(w.id)}
-                                                sx={{ color: '#ff5e62', borderColor: 'rgba(255,94,98,0.5)', minWidth: 0, textTransform: 'none', fontWeight: 600 }}>
-                                                Deny
-                                            </Button>
-                                        </div>
-                                    ))}
-                                    <p className={styles.panelSectionTitle}>In the meeting ({participants.length})</p>
-                                </> : null}
-                                {participants.map((p) => (
-                                    <div key={p.id} style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '12px',
-                                        padding: '10px 14px',
-                                        background: 'rgba(255,255,255,0.04)',
-                                        borderRadius: '12px',
-                                        border: '1px solid rgba(255,255,255,0.05)',
-                                    }}>
-                                        <div style={{
-                                            width: '34px',
-                                            height: '34px',
-                                            borderRadius: '50%',
-                                            background: 'linear-gradient(135deg, #FF9839, #ff5e62)',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            color: '#fff',
-                                            fontWeight: 700,
-                                            flexShrink: 0,
-                                        }}>{p.name.charAt(0).toUpperCase()}</div>
-                                        <p style={{
-                                            margin: 0,
-                                            fontSize: '0.95rem',
-                                            color: 'rgba(255,255,255,0.85)',
-                                        }}>{p.name}{p.id === myId ? ' (You)' : ''}{p.isHost ? ' · Host' : ''}</p>
+                    <div className={roomStyles.stage}>
+                        <div className={roomStyles.grid} data-layout={gridLayoutFor(videos.length + 1)}>
+                            {videos.map((v) => {
+                                const stats = showStats ? peerStats[v.socketId] : null;
+                                return (
+                                    // TODO: 3px --speaking outline on the active speaker (needs audioLevel from getStats)
+                                    <div key={v.socketId} className={roomStyles.tile}>
+                                        <video
+                                            className={roomStyles.tileVideo}
+                                            data-socket={v.socketId}
+                                            ref={ref => {
+                                                // only when it changed: re-assigning the same stream restarts the video (flicker)
+                                                if (ref && v.stream && ref.srcObject !== v.stream) {
+                                                    ref.srcObject = v.stream;
+                                                }
+                                            }}
+                                            autoPlay
+                                            playsInline
+                                        ></video>
+                                        {stats ?
+                                            <div className={roomStyles.statsOverlay}>
+                                                <span>Latency {formatStat(stats.rttMs, " ms")}</span>
+                                                <span>Loss {formatStat(stats.lossPct, "%", 1)}</span>
+                                                <span>Jitter {formatStat(stats.jitterMs, " ms")}</span>
+                                                <span>↓ {formatStat(stats.recvKbps, " kbps")} · ↑ {formatStat(stats.sendKbps, " kbps")}</span>
+                                                <span>Sending: {stats.quality}</span>
+                                            </div> : null}
+                                        <span className={roomStyles.nameTag}>
+                                            {(participants.find((p) => p.id === v.socketId) || {}).name || "Guest"}
+                                        </span>
                                     </div>
-                                ))}
+                                );
+                            })}
+
+                            <div className={roomStyles.tile}>
+                                <video
+                                    ref={localVideoRef}
+                                    className={[
+                                        roomStyles.tileVideo,
+                                        video && !screen ? roomStyles.mirror : "",
+                                        !video && !screen ? roomStyles.hidden : "",
+                                    ].join(" ")}
+                                    autoPlay
+                                    muted
+                                    playsInline
+                                ></video>
+                                {!video && !screen ?
+                                    <div className={roomStyles.cameraOff}>
+                                        <span className={roomStyles.initials} aria-hidden="true">{initialsOf(username) || "You"}</span>
+                                    </div> : null}
+                                <span className={roomStyles.nameTag}>You</span>
                             </div>
                         </div>
-                    </div> : <></>}
 
+                        {showModal ?
+                            <aside className={roomStyles.panel} aria-labelledby="chat-title">
+                                <div className={roomStyles.panelHead}>
+                                    <h2 id="chat-title" className={roomStyles.panelTitle}>Chat</h2>
+                                    <button
+                                        type="button"
+                                        className={roomStyles.closeBtn}
+                                        aria-label="Close chat"
+                                        onClick={() => { setModal(false); setNewMessages(0); }}
+                                    >
+                                        <X size={20} strokeWidth={1.8} aria-hidden="true" />
+                                    </button>
+                                </div>
 
-                    <div className={styles.buttonContainers}>
-                        <IconButton
-                            onClick={handleVideo}
-                            sx={{
-                                color: video ? '#fff' : '#ff5e62',
-                                background: video ? 'rgba(255,255,255,0.08)' : 'rgba(255,94,98,0.15)',
-                                borderRadius: '14px',
-                                width: '52px',
-                                height: '52px',
-                                transition: 'all 0.2s ease',
-                                '&:hover': { background: video ? 'rgba(255,255,255,0.14)' : 'rgba(255,94,98,0.25)' },
-                            }}
-                        >
-                            {video ? <VideocamTwoToneIcon /> : <VideocamOffTwoToneIcon />}
-                        </IconButton>
+                                {/* column-reverse keeps the newest message in view without any scrolling code */}
+                                <div className={roomStyles.messages} role="log" aria-label="Chat messages">
+                                    <div className={roomStyles.messageList}>
+                                        {messages.length > 0 ? messages.map((item, index) => (
+                                            <div key={index} className={roomStyles.message}>
+                                                <p className={roomStyles.messageMeta}>
+                                                    <span className={roomStyles.sender}>{item.sender}</span>
+                                                    {item.time ? <span className={roomStyles.time}>{formatClock(item.time)}</span> : null}
+                                                </p>
+                                                <p className={roomStyles.messageText}>{item.data}</p>
+                                            </div>
+                                        )) : <p className={roomStyles.empty}>No messages yet.</p>}
+                                    </div>
+                                </div>
 
-                        <IconButton
-                            onClick={handlleAudio}
-                            sx={{
-                                color: audio ? '#fff' : '#ff5e62',
-                                background: audio ? 'rgba(255,255,255,0.08)' : 'rgba(255,94,98,0.15)',
-                                borderRadius: '14px',
-                                width: '52px',
-                                height: '52px',
-                                transition: 'all 0.2s ease',
-                                '&:hover': { background: audio ? 'rgba(255,255,255,0.14)' : 'rgba(255,94,98,0.25)' },
-                            }}
-                        >
-                            {audio ? <MicNoneTwoToneIcon /> : <MicOffTwoToneIcon />}
-                        </IconButton>
+                                <form className={roomStyles.chatForm} onSubmit={(e) => { e.preventDefault(); sendMessage(); }}>
+                                    <label className={ui.srOnly} htmlFor="chat-input">Message</label>
+                                    <input
+                                        id="chat-input"
+                                        className={roomStyles.chatInput}
+                                        placeholder="Send a message"
+                                        autoComplete="off"
+                                        value={message}
+                                        onChange={(e) => setMessage(e.target.value)}
+                                    />
+                                    <button type="submit" className={roomStyles.sendBtn} aria-label="Send message">
+                                        <SendHorizontal size={20} strokeWidth={1.8} aria-hidden="true" />
+                                    </button>
+                                </form>
+                            </aside> : null}
 
-                        <IconButton
-                            onClick={handleEndCall}
-                            sx={{
-                                background: 'linear-gradient(135deg, #ff5e62, #d63031)',
-                                color: '#fff',
-                                borderRadius: '14px',
-                                width: '56px',
-                                height: '56px',
-                                boxShadow: '0 4px 18px rgba(255,94,98,0.35)',
-                                transition: 'all 0.2s ease',
-                                '&:hover': {
-                                    background: 'linear-gradient(135deg, #e64c50, #b52828)',
-                                    transform: 'scale(1.05)',
-                                },
-                            }}
-                        >
-                            <CallEndTwoToneIcon />
-                        </IconButton>
+                        {showPeople ?
+                            <aside className={roomStyles.panel} aria-labelledby="people-title">
+                                <div className={roomStyles.panelHead}>
+                                    <h2 id="people-title" className={roomStyles.panelTitle}>People ({participants.length})</h2>
+                                    <button
+                                        type="button"
+                                        className={roomStyles.closeBtn}
+                                        aria-label="Close people list"
+                                        onClick={() => { setShowPeople(false); }}
+                                    >
+                                        <X size={20} strokeWidth={1.8} aria-hidden="true" />
+                                    </button>
+                                </div>
 
-                        {screenAvailable === true ?
-                            <IconButton
-                                onClick={handleScreen}
-                                sx={{
-                                    color: screen ? '#FF9839' : '#fff',
-                                    background: screen ? 'rgba(255,152,57,0.15)' : 'rgba(255,255,255,0.08)',
-                                    borderRadius: '14px',
-                                    width: '52px',
-                                    height: '52px',
-                                    transition: 'all 0.2s ease',
-                                    '&:hover': { background: screen ? 'rgba(255,152,57,0.25)' : 'rgba(255,255,255,0.14)' },
-                                }}
+                                <div className={roomStyles.panelBody}>
+                                    {amHost && lobby.length > 0 ? <>
+                                        <h3 className={roomStyles.sectionTitle}>Waiting to join ({lobby.length})</h3>
+                                        <ul className={roomStyles.peopleList}>
+                                            {lobby.map((w) => (
+                                                <li key={w.id} className={roomStyles.personRow}>
+                                                    <span className={roomStyles.personName}>
+                                                        {w.name} <span className={roomStyles.username}>@{w.username}</span>
+                                                    </span>
+                                                    <button type="button" className={`${roomStyles.smallBtn} ${roomStyles.admit}`}
+                                                        aria-label={`Admit ${w.name}`} onClick={() => admitUser(w.id)}>
+                                                        Admit
+                                                    </button>
+                                                    <button type="button" className={roomStyles.smallBtn}
+                                                        aria-label={`Deny ${w.name}`} onClick={() => denyUser(w.id)}>
+                                                        Deny
+                                                    </button>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                        <h3 className={roomStyles.sectionTitle}>In the meeting ({participants.length})</h3>
+                                    </> : null}
+                                    <ul className={roomStyles.peopleList}>
+                                        {participants.map((p) => (
+                                            <li key={p.id} className={roomStyles.personRow}>
+                                                <span className={roomStyles.smallInitials} aria-hidden="true">{initialsOf(p.name) || "?"}</span>
+                                                <span className={roomStyles.personName}>{p.name}{p.id === myId ? " (You)" : ""}</span>
+                                                {p.isHost ? <span className={roomStyles.hostTag}>Host</span> : null}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            </aside> : null}
+                    </div>
+
+                    <div className={roomStyles.bar}>
+                        <div className={roomStyles.barLeft}>
+                            <span className={roomStyles.barCode}>{meetingCode}</span>
+                            <span className={roomStyles.timer}>{formatDuration(callSeconds)}</span>
+                            <ThemeSwitcher variant="room" placement="up" align="start" />
+                        </div>
+
+                        <div className={roomStyles.barCenter}>
+                            <button
+                                type="button"
+                                className={audio ? roomStyles.roundBtn : `${roomStyles.roundBtn} ${roomStyles.off}`}
+                                aria-label="Mute microphone"
+                                aria-pressed={!audio}
+                                onClick={handlleAudio}
                             >
-                                {screen ? <ScreenShare /> : <ScreenShareOff />}
-                            </IconButton> : <></>}
-
-                        <IconButton
-                            onClick={() => setShowStats((s) => !s)}
-                            title="Call quality"
-                            sx={{
-                                color: showStats ? '#FF9839' : '#fff',
-                                background: showStats ? 'rgba(255,152,57,0.15)' : 'rgba(255,255,255,0.08)',
-                                borderRadius: '14px',
-                                width: '52px',
-                                height: '52px',
-                                transition: 'all 0.2s ease',
-                                '&:hover': { background: showStats ? 'rgba(255,152,57,0.25)' : 'rgba(255,255,255,0.14)' },
-                            }}
-                        >
-                            <NetworkCheckIcon />
-                        </IconButton>
-
-                        <Badge
-                            badgeContent={participants.length}
-                            sx={{
-                                '& .MuiBadge-badge': {
-                                    background: 'rgba(255,255,255,0.9)',
-                                    color: '#14141c',
-                                    fontWeight: 700,
-                                    fontSize: '0.7rem',
-                                    minWidth: '20px',
-                                    height: '20px',
-                                    borderRadius: '10px',
-                                },
-                            }}
-                        >
-                            <IconButton
-                                onClick={() => { setShowPeople(!showPeople); setModal(false); }}
-                                sx={{
-                                    color: showPeople ? '#FF9839' : '#fff',
-                                    background: showPeople ? 'rgba(255,152,57,0.15)' : 'rgba(255,255,255,0.08)',
-                                    borderRadius: '14px',
-                                    width: '52px',
-                                    height: '52px',
-                                    transition: 'all 0.2s ease',
-                                    '&:hover': { background: showPeople ? 'rgba(255,152,57,0.25)' : 'rgba(255,255,255,0.14)' },
-                                }}
+                                {audio
+                                    ? <Mic size={22} strokeWidth={1.8} aria-hidden="true" />
+                                    : <MicOff size={22} strokeWidth={1.8} aria-hidden="true" />}
+                            </button>
+                            <button
+                                type="button"
+                                className={video ? roomStyles.roundBtn : `${roomStyles.roundBtn} ${roomStyles.off}`}
+                                aria-label="Turn off camera"
+                                aria-pressed={!video}
+                                onClick={handleVideo}
                             >
-                                <PeopleAltIcon />
-                            </IconButton>
-                        </Badge>
-
-                        <Badge
-                            badgeContent={newMessages}
-                            max={99}
-                            sx={{
-                                '& .MuiBadge-badge': {
-                                    background: 'linear-gradient(135deg, #FF9839, #ff5e62)',
-                                    color: '#fff',
-                                    fontWeight: 700,
-                                    fontSize: '0.7rem',
-                                    minWidth: '20px',
-                                    height: '20px',
-                                    borderRadius: '10px',
-                                    boxShadow: '0 2px 8px rgba(255,152,57,0.4)',
-                                },
-                            }}
-                        >
-                            <IconButton
+                                {video
+                                    ? <Video size={22} strokeWidth={1.8} aria-hidden="true" />
+                                    : <VideoOff size={22} strokeWidth={1.8} aria-hidden="true" />}
+                            </button>
+                            {screenAvailable === true ?
+                                <button
+                                    type="button"
+                                    className={screen ? `${roomStyles.roundBtn} ${roomStyles.on}` : roomStyles.roundBtn}
+                                    aria-label="Share screen"
+                                    aria-pressed={screen}
+                                    onClick={handleScreen}
+                                >
+                                    <MonitorUp size={22} strokeWidth={1.8} aria-hidden="true" />
+                                </button> : null}
+                            <button
+                                type="button"
+                                className={showModal ? `${roomStyles.roundBtn} ${roomStyles.on}` : roomStyles.roundBtn}
+                                aria-label={!showModal && newMessages > 0 ? `Chat, ${newMessages} unread` : "Chat"}
+                                aria-pressed={showModal}
                                 onClick={() => { setModal(!showModal); setShowPeople(false); setNewMessages(0); }}
-                                sx={{
-                                    color: showModal ? '#FF9839' : '#fff',
-                                    background: showModal ? 'rgba(255,152,57,0.15)' : 'rgba(255,255,255,0.08)',
-                                    borderRadius: '14px',
-                                    width: '52px',
-                                    height: '52px',
-                                    transition: 'all 0.2s ease',
-                                    '&:hover': { background: showModal ? 'rgba(255,152,57,0.25)' : 'rgba(255,255,255,0.14)' },
-                                }}
                             >
-                                <ChatIcon />
-                            </IconButton>
-                        </Badge>
+                                <MessageSquare size={22} strokeWidth={1.8} aria-hidden="true" />
+                                {!showModal && newMessages > 0 ?
+                                    <span className={roomStyles.badge} aria-hidden="true">{newMessages > 99 ? "99+" : newMessages}</span> : null}
+                            </button>
+                            <button
+                                type="button"
+                                className={showPeople ? `${roomStyles.pill} ${roomStyles.on}` : roomStyles.pill}
+                                aria-label={`People, ${participants.length}`}
+                                aria-pressed={showPeople}
+                                onClick={() => { setShowPeople(!showPeople); setModal(false); }}
+                            >
+                                <Users size={22} strokeWidth={1.8} aria-hidden="true" />
+                                <span>{participants.length}</span>
+                            </button>
+                            <button
+                                type="button"
+                                className={showStats ? `${roomStyles.roundBtn} ${roomStyles.on}` : roomStyles.roundBtn}
+                                aria-label="Call quality"
+                                aria-pressed={showStats}
+                                onClick={() => setShowStats((s) => !s)}
+                            >
+                                <Gauge size={22} strokeWidth={1.8} aria-hidden="true" />
+                            </button>
+                        </div>
+
+                        <div className={roomStyles.barRight}>
+                            <button type="button" className={roomStyles.leave} onClick={handleEndCall}>
+                                <PhoneOff size={20} strokeWidth={1.8} aria-hidden="true" />
+                                Leave
+                            </button>
+                        </div>
                     </div>
-
-                    <video className={styles.meetUserVideo} ref={localVideoRef} autoPlay muted></video>
-                    <div className={styles.conferenceView}>
-                        {videos.map((video) => (
-
-                            <div key={video.socketId} style={{ position: 'relative' }}>
-
-                                <video
-                                    data-socket={video.socketId}
-                                    ref={ref => {
-                                        // only when it changed: re-assigning the same stream restarts the video (flicker)
-                                        if (ref && video.stream && ref.srcObject !== video.stream) {
-                                            ref.srcObject = video.stream;
-                                        }
-                                    }} autoPlay></video>
-                                {showStats && peerStats[video.socketId] ?
-                                    <div className={styles.statsOverlay}>
-                                        <span>Latency {formatStat(peerStats[video.socketId].rttMs, " ms")}</span>
-                                        <span>Loss {formatStat(peerStats[video.socketId].lossPct, "%", 1)}</span>
-                                        <span>Jitter {formatStat(peerStats[video.socketId].jitterMs, " ms")}</span>
-                                        <span>↓ {formatStat(peerStats[video.socketId].recvKbps, " kbps")} · ↑ {formatStat(peerStats[video.socketId].sendKbps, " kbps")}</span>
-                                        <span>Sending: {peerStats[video.socketId].quality}</span>
-                                    </div> : null}
-                                <span style={{
-                                    position: 'absolute',
-                                    left: '12px',
-                                    bottom: '12px',
-                                    padding: '4px 10px',
-                                    borderRadius: '8px',
-                                    background: 'rgba(0,0,0,0.55)',
-                                    color: '#fff',
-                                    fontSize: '0.8rem',
-                                    fontWeight: 600,
-                                }}>{(participants.find((p) => p.id === video.socketId) || {}).name || 'Guest'}</span>
-                            </div>
-
-                        ))}
-                    </div>
-
                 </div>}
         </div>
     );
