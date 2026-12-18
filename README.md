@@ -480,6 +480,9 @@ Create **`.env` in the project root** (next to this README):
 DB_USER=your_db_username
 DB_PASSWORD=your_db_password
 DB_CLUSTER=your_cluster_host/your_db_name
+JWT_SECRET=a_long_random_string         # required: signs login tokens (node -e "console.log(require('crypto').randomBytes(48).toString('hex'))")
+# CORS_ORIGIN=https://your-app.vercel.app,http://localhost:5173   # optional: sites allowed to call the API (defaults: localhost + the Vercel app)
+# TRUST_PROXY=1                         # optional: proxies in front of the backend (Render = 1)
 METERED_DOMAIN=your_relay_domain        # optional
 METERED_API_KEY=your_relay_api_key      # optional, backend only
 # DNS_SERVERS=8.8.8.8,1.1.1.1           # optional: only if MongoDB DNS lookups time out locally
@@ -501,7 +504,7 @@ npm install
 npm run dev          # http://localhost:5173
 ```
 
-Open the app in two windows (one normal, one private), join the same meeting link, and start talking.
+Open the app in two windows (one normal, one private), log in with **two different accounts**, and join the same meeting link. The first person in becomes the host and admits the others from the waiting room.
 </details>
 
 <details>
@@ -512,7 +515,7 @@ Open the app in two windows (one normal, one private), join the same meeting lin
 | Part | Platform | Notes |
 | :-- | :-- | :-- |
 | ⚛️ Frontend | Vercel | Vite build; set the production backend URL in `environment.js` |
-| ⚙️ Backend | Render | Add the same variables as `.env` in the dashboard |
+| ⚙️ Backend | Render | Add the same variables as `.env` in the dashboard (including `JWT_SECRET`, and `CORS_ORIGIN` if the frontend URL changes) |
 | 🍃 Database | MongoDB Atlas | Allow the backend's network access |
 
 Push to `main` → both redeploy automatically.
