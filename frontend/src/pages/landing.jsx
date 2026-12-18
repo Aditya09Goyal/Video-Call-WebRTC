@@ -2,20 +2,11 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { History, MessageSquare, MonitorUp, Plus, Users } from "lucide-react";
 import SiteHeader from "../components/SiteHeader";
+import { cleanCode, randomCode } from "../utils/meetingCode";
 import ui from "../styles/ui.module.css";
 import styles from "../styles/landing.module.css";
 
 const GITHUB_URL = "https://github.com/Aditya09Goyal/Video-Call-WebRTC";
-
-// Meeting codes like "kbx-4rt-9qe". They must be hard to guess, so they come from
-// crypto.getRandomValues (cryptographically secure), never Math.random.
-const CODE_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789";
-const randomPart = (n) =>
-    Array.from(crypto.getRandomValues(new Uint32Array(n)), (x) => CODE_CHARS[x % CODE_CHARS.length]).join("");
-const randomCode = () => `${randomPart(3)}-${randomPart(3)}-${randomPart(3)}`;
-
-// a typed code becomes a room name: trimmed, spaces turned into dashes
-const cleanCode = (value) => value.trim().replace(/\s+/g, "-");
 
 const FEATURES = [
     { icon: Users, title: "Group calls", text: "Small group calls where everyone connects to everyone else directly." },
