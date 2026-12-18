@@ -1,5 +1,4 @@
 import React, { useContext, useState } from "react";
-import withAuth from "../utils/withAuth";
 import { useNavigate } from "react-router-dom";
 import "../App.css";
 import logo from "../assets/logo.png";
@@ -10,15 +9,22 @@ import { AuthContext } from "../contexts/AuthContext";
 import VideoCallIcon from '@mui/icons-material/VideoCall';
 import LogoutIcon from '@mui/icons-material/Logout';
 
-function HomeComponent() {
+export default function HomeComponent() {
 
         let navigate = useNavigate();
         const [meetingCode, setMeetingCode] = useState("");
 
         const {addToUserHistory} = useContext(AuthContext);
         let handleJoinVideoCall = async () => {
-            await addToUserHistory(meetingCode);
-            navigate(`/${meetingCode}`)
+            const code = meetingCode.trim().replace(/\s+/g, "-");
+            if (!code) return;
+            try {
+                await addToUserHistory(code);
+            } catch (e) {
+                // history is a nice-to-have: still join the meeting (a 401 is handled by AuthContext)
+                console.log("Could not save meeting to history:", e);
+            }
+            navigate(`/${code}`)
         }
 
     return (
@@ -174,5 +180,3 @@ function HomeComponent() {
         </div>
     )
 }
-
-export default withAuth(HomeComponent);
